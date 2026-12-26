@@ -1,0 +1,40 @@
+{
+  "source": "C:\\Users\\Like_\\Downloads\\Gemini_Generated_Image_d3345c2cb3fca2d3.jpeg",
+  "imageSize": [
+    2304,
+    1728
+  ],
+  "halfWidthRatio": 0.34,
+  "padTopRatio": 0.04,
+  "padBotRatio": 0.02,
+  "front": {
+    "yTop": 299,
+    "yBot": 1498,
+    "heightPx": 1199,
+    "cx": 287.0,
+    "panelX": [
+      108,
+      706
+    ]
+  },
+  "side": {
+    "yTop": 300,
+    "yBot": 1493,
+    "heightPx": 1193,
+    "cx": 172.0,
+    "panelX": [
+      1278,
+      1602
+    ]
+  },
+  "back": {
+    "yTop": 299,
+    "yBot": 1493,
+    "heightPx": 1194,
+    "cx": 223.0,
+    "panelX": [
+      1742,
+      2204
+    ]
+  }
+}

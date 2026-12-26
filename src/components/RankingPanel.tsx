@@ -1,0 +1,546 @@
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowDownUp,
+  HelpCircle,
+  Search,
+  Shield,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import type {
+  CatalogScope,
+  CurrencyPpaRecord,
+  RankedCurrency,
+  RankingFilter,
+  RankingSort,
+} from '../types/ppa';
+import { getDisplayCode } from '../utils/ppaCalculations';
+import {
+  getCountryTaxTransparency,
+  getCrsShortBadge,
+  getFatcaShortBadge,
+  type TaxTransparencyFilter,
+} from '../data/taxTransparency';
+
+interface RankingPanelProps {
+  refRecord: CurrencyPpaRecord;
+  refAmount: number;
+  catalogScope: CatalogScope;
+  items: RankedCurrency[];
+  totalCount: number;
+  countPlus10: number;
+  countPlus50: number;
+  avgPouvoirDeViePct: number;
+  filter: RankingFilter;
+  onChangeFilter: (f: RankingFilter) => void;
+  taxFilter: TaxTransparencyFilter;
+  onChangeTaxFilter: (f: TaxTransparencyFilter) => void;
+  sort: RankingSort;
+  onChangeSort: (s: RankingSort) => void;
+  search: string;
+  onChangeSearch: (q: string) => void;
+  selectedCountryCode: string | null;
+  onSelectCountry: (countryCode: string) => void;
+}
+
+const FILTER_OPTIONS: Array<{ id: RankingFilter; label: string }> = [
+  { id: 'all', label: 'Toutes' },
+  { id: 'plus10', label: '+10% et +' },
+  { id: 'plus25', label: '+25% et +' },
+  { id: 'plus50', label: '+50% et +' },
+  { id: 'negative', label: 'En baisse' },
+];
+
+const TAX_FILTER_OPTIONS: Array<{ id: TaxTransparencyFilter; label: string }> = [
+  { id: 'all', label: 'Tous' },
+  { id: 'crs', label: 'CRS' },
+  { id: 'non_crs', label: 'Hors CRS' },
+  { id: 'fatca', label: 'FATCA' },
+  { id: 'neither', label: 'Ni CRS ni IGA' },
+];
+
+const SORT_LABELS: Record<RankingSort, string> = {
+  power_desc: 'Gain max',
+  power_asc: 'Plus cher',
+  trend_desc: 'Tendance',
+  alpha: 'A → Z',
+};
+
+const SORT_CYCLE: RankingSort[] = ['power_desc', 'power_asc', 'trend_desc', 'alpha'];
+
+function formatSigned(val: number): string {
+  const sign = val > 0 ? '+' : '';
+  return `${sign}${val.toFixed(1).replace('.', ',')}%`;
+}
+
+export function RankingPanel({
+  refRecord,
+  refAmount,
+  catalogScope,
+  items,
+  totalCount,
+  countPlus10,
+  countPlus50,
+  avgPouvoirDeViePct,
+  filter,
+  onChangeFilter,
+  taxFilter,
+  onChangeTaxFilter,
+  sort,
+  onChangeSort,
+  search,
+  onChangeSearch,
+  selectedCountryCode,
+  onSelectCountry,
+}: RankingPanelProps) {
+  const [taxHelpOpen, setTaxHelpOpen] = useState(false);
+  const [ppaHelpOpen, setPpaHelpOpen] = useState(false);
+  const unitLabel = catalogScope === 'countries' ? 'pays' : 'devises';
+  const refBadge = getDisplayCode(refRecord, catalogScope);
+  const nextSort = () => {
+    const idx = SORT_CYCLE.indexOf(sort);
+    onChangeSort(SORT_CYCLE[(idx + 1) % SORT_CYCLE.length]);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Ranking Header & Summary Strip */}
+      <div className="border-b border-white/10 px-4 pb-3.5 pt-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold text-[#F3EFE6]">
+              Classement niveau de vie
+            </h2>
+            <button
+              type="button"
+              onClick={() => setPpaHelpOpen((prev) => !prev)}
+              aria-expanded={ppaHelpOpen}
+              aria-label="Comprendre PPA et CPL"
+              title="Qu'est-ce que PPA et CPL ?"
+              className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                ppaHelpOpen
+                  ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
+                  : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <span className="font-mono text-xs tabular-nums text-[#9AA5B4]">
+            {items.length} / {totalCount} {unitLabel}
+          </span>
+        </div>
+        <AnimatePresence initial={false}>
+          {ppaHelpOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2 space-y-1 rounded-xl border border-[#D4AF5F]/30 bg-[#0A0D12]/85 p-2.5 text-[11px] leading-relaxed text-[#F3EFE6]/85">
+                <p>
+                  <strong className="font-mono text-[#D4AF5F]">PPA</strong>{' '}
+                  <span className="text-[#9AA5B4]">(Parité de Pouvoir d&apos;Achat)</span> : mesure
+                  ce que ton argent permet réellement d&apos;acheter dans un autre pays, au-delà du
+                  simple taux de change.
+                </p>
+                <p>
+                  <strong className="font-mono text-[#D4AF5F]">CPL</strong>{' '}
+                  <span className="text-[#9AA5B4]">(Niveau de Prix Comparé)</span> : coût de la vie
+                  sur base <strong>100</strong>. Ex. un <strong>CPL 80</strong> signifie des prix
+                  20 % moins chers que chez toi (+25 % de pouvoir d&apos;achat).
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <p className="mt-0.5 text-xs text-[#9AA5B4]">
+          Écarts pour{' '}
+          <span className="font-mono font-semibold tabular-nums text-[#F3EFE6]">
+            {Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol}
+          </span>{' '}
+          par rapport à{' '}
+          <span className="font-medium text-[#F3EFE6]">
+            {catalogScope === 'countries' ? refRecord.countryNameFr : refRecord.currencyNameFr}
+          </span>{' '}
+          (base 100).
+        </p>
+
+        {/* Interactive Summary Metrics */}
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => onChangeFilter(filter === 'plus10' ? 'all' : 'plus10')}
+            className={`pressable cursor-pointer rounded-xl border p-2.5 text-left transition-colors ${
+              filter === 'plus10'
+                ? 'border-[#2EC486]/60 bg-[#2EC486]/12'
+                : 'border-white/10 bg-[#0A0D12]/60 hover:border-[#2EC486]/40'
+            }`}
+          >
+            <div className="text-[11px] text-[#9AA5B4]">Seuil +10%</div>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <span className="font-mono text-lg font-semibold tabular-nums text-[#2EC486]">
+                {countPlus10}
+              </span>
+              <span className="text-[11px] text-[#9AA5B4]">{unitLabel}</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChangeFilter(filter === 'plus50' ? 'all' : 'plus50')}
+            className={`pressable cursor-pointer rounded-xl border p-2.5 text-left transition-colors ${
+              filter === 'plus50'
+                ? 'border-[#D4AF5F]/70 bg-[#D4AF5F]/15'
+                : 'border-white/10 bg-[#0A0D12]/60 hover:border-[#D4AF5F]/45'
+            }`}
+          >
+            <div className="text-[11px] text-[#9AA5B4]">Seuil +50%</div>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <span className="font-mono text-lg font-semibold tabular-nums text-[#D4AF5F]">
+                {countPlus50}
+              </span>
+              <span className="text-[11px] text-[#9AA5B4]">{unitLabel}</span>
+            </div>
+          </button>
+
+          <div className="rounded-xl border border-white/10 bg-[#0A0D12]/60 p-2.5">
+            <div className="text-[11px] text-[#9AA5B4]">Moyenne {refBadge}</div>
+            <div
+              className={`mt-0.5 font-mono text-lg font-semibold tabular-nums ${
+                avgPouvoirDeViePct >= 0 ? 'text-[#2EC486]' : 'text-[#E5534B]'
+              }`}
+            >
+              {formatSigned(avgPouvoirDeViePct)}
+            </div>
+          </div>
+        </div>
+
+        {/* Filter Chips */}
+        <div
+          className="mt-3 flex flex-wrap items-center gap-1.5"
+          role="tablist"
+          aria-label="Filtrer par seuil de pouvoir de vie"
+        >
+          {FILTER_OPTIONS.map((opt) => {
+            const active = filter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeFilter(opt.id)}
+                className={`pressable cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
+                    : 'border border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* CRS / FATCA Quick Filter Row */}
+        <div
+          className="mt-2 flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Filtrer par statut CRS et FATCA"
+        >
+          <span className="mr-0.5 flex items-center gap-1 text-[10.5px] text-[#9AA5B4]">
+            <Shield className="h-3 w-3 text-[#4F8FF7]" />
+            <span>CRS/FATCA</span>
+            <button
+              type="button"
+              onClick={() => setTaxHelpOpen((prev) => !prev)}
+              aria-expanded={taxHelpOpen}
+              aria-label="Comprendre CRS, FATCA et IGA"
+              title="Qu'est-ce que CRS, FATCA et IGA ?"
+              className={`ml-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                taxHelpOpen
+                  ? 'bg-[#4F8FF7]/25 text-[#8AB8FF]'
+                  : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
+              }`}
+            >
+              <HelpCircle className="h-3 w-3" />
+            </button>
+          </span>
+          {TAX_FILTER_OPTIONS.map((opt) => {
+            const active = taxFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChangeTaxFilter(opt.id)}
+                className={`pressable cursor-pointer whitespace-nowrap rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[#4F8FF7] text-[#0A0D12] shadow-sm'
+                    : 'border border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:border-[#4F8FF7]/45 hover:text-[#F3EFE6]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Plain-French Glossary Box for CRS / FATCA / IGA */}
+        <AnimatePresence initial={false}>
+          {taxHelpOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2 space-y-1.5 rounded-xl border border-[#4F8FF7]/30 bg-[#0A0D12]/85 p-2.5 text-[11px] leading-relaxed text-[#F3EFE6]/85">
+                <p>
+                  <strong className="font-mono text-[#8AB8FF]">CRS</strong>{' '}
+                  <span className="text-[#9AA5B4]">(OCDE)</span> : échange automatique
+                  d&apos;informations bancaires entre pays. Les banques transmettent vos comptes au
+                  fisc de votre pays de résidence.
+                </p>
+                <p>
+                  <strong className="font-mono text-[#E8C97A]">FATCA / IGA</strong>{' '}
+                  <span className="text-[#9AA5B4]">(États-Unis)</span> : loi fiscale américaine
+                  visant les citoyens/résidents US. Un <strong>IGA</strong> est un accord d&apos;État
+                  avec les USA (<strong>M1</strong> : via le fisc local · <strong>M2</strong> : en
+                  direct vers l&apos;IRS).
+                </p>
+                <p>
+                  <strong className="font-mono text-[#7CE5B5]">Ni CRS ni IGA</strong> : pays hors
+                  échange automatique CRS et sans accord d&apos;État FATCA{' '}
+                  <span className="text-[#9AA5B4]">
+                    (les banques privées peuvent toutefois déclarer individuellement à l&apos;IRS).
+                  </span>
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Search & Sort Row */}
+        <div className="mt-2.5 flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9AA5B4]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => onChangeSearch(e.target.value)}
+              placeholder="Filtrer une devise ou un pays…"
+              aria-label="Filtrer les devises du classement"
+              className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-3 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#D4AF5F]/55 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={nextSort}
+            title="Changer l'ordre de tri"
+            className="pressable flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#0A0D12]/80 px-2.5 text-xs text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]"
+          >
+            <ArrowDownUp className="h-3.5 w-3.5 text-[#D4AF5F]" />
+            <span>{SORT_LABELS[sort]}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Ranking List */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
+        {items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
+            <p className="text-sm font-medium text-[#F3EFE6]">Aucune devise dans ce palier</p>
+            <p className="mt-1 text-xs text-[#9AA5B4]">
+              Essayez un seuil inférieur ou changez la monnaie de référence.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onChangeFilter('all');
+                onChangeTaxFilter('all');
+                onChangeSearch('');
+              }}
+              className="pressable mt-3 cursor-pointer rounded-lg border border-[#D4AF5F]/40 bg-[#D4AF5F]/15 px-3 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
+            >
+              Afficher toutes les devises
+            </button>
+          </div>
+        ) : (
+          <ul className="space-y-1.5" role="list">
+            {items.map((item) => {
+              const isSelected = item.countryCode === selectedCountryCode;
+              const isPlus50 = item.pouvoirDeViePct >= 50;
+              const isPlus10 = item.pouvoirDeViePct >= 10 && item.pouvoirDeViePct < 50;
+              const isPositive = item.pouvoirDeViePct >= 0;
+
+              // Visual bar normalized to [-60%, +180%]
+              const barPct = Math.min(100, Math.max(4, (Math.abs(item.pouvoirDeViePct) / 140) * 100));
+
+              const badgeColor = isPlus50
+                ? 'border-[#D4AF5F]/50 bg-[#D4AF5F]/15 text-[#D4AF5F]'
+                : isPlus10
+                  ? 'border-[#2EC486]/45 bg-[#2EC486]/12 text-[#2EC486]'
+                  : isPositive
+                    ? 'border-[#4F8FF7]/35 bg-[#4F8FF7]/10 text-[#9CC2FF]'
+                    : 'border-[#E5534B]/45 bg-[#E5534B]/12 text-[#F27972]';
+
+              const barColor = isPlus50
+                ? 'bg-gradient-to-r from-[#2EC486] to-[#D4AF5F]'
+                : isPositive
+                  ? 'bg-[#2EC486]'
+                  : 'bg-[#E5534B]';
+
+              return (
+                <motion.li
+                  key={item.countryCode}
+                  layout
+                  transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectCountry(item.countryCode)}
+                    aria-pressed={isSelected}
+                    className={`pressable group flex w-full cursor-pointer flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                      isSelected
+                        ? 'border-[#D4AF5F]/65 bg-[#171E2A] shadow-lg shadow-black/30'
+                        : 'border-white/[0.06] bg-[#0A0D12]/55 hover:border-[#D4AF5F]/30 hover:bg-[#141B26]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-[#9AA5B4]/75">
+                          #{item.rank}
+                        </span>
+                        <span className="flex h-7 min-w-[3rem] shrink-0 items-center justify-center rounded-md border border-white/10 bg-[#11161F] px-1.5 font-mono text-[11px] font-semibold text-[#F3EFE6] group-hover:border-[#D4AF5F]/35">
+                          {getDisplayCode(item, catalogScope)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-medium text-[#F3EFE6]">
+                              {item.countryNameFr}
+                            </span>
+                            <span
+                              title={
+                                item.dataSource === 'oecd'
+                                  ? 'Source officielle : OCDE'
+                                  : 'Source officielle : Banque Mondiale (ICP)'
+                              }
+                              className={`shrink-0 rounded px-1 py-0.2 font-mono text-[9px] font-medium ${
+                                item.dataSource === 'oecd'
+                                  ? 'bg-[#D4AF5F]/12 text-[#D4AF5F]/85'
+                                  : 'bg-[#4F8FF7]/12 text-[#8AB8FF]'
+                              }`}
+                            >
+                              {item.dataSource === 'oecd' ? 'OCDE' : 'BM'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-[#9AA5B4]">
+                            <span className="max-w-[115px] truncate">{item.currencyNameFr}</span>
+                            <span className="text-[#9AA5B4]/40">·</span>
+                            <span className="font-mono tabular-nums">
+                              CPL {item.relativePriceIndex.toFixed(0)}
+                            </span>
+                            {(() => {
+                              const tax = getCountryTaxTransparency(item.countryCode);
+                              const crsClass =
+                                tax.crs === 'active'
+                                  ? 'bg-[#4F8FF7]/14 text-[#8AB8FF]'
+                                  : tax.crs === 'committed'
+                                    ? 'bg-[#F59E0B]/15 text-[#F7B955]'
+                                    : 'bg-[#2EC486]/12 text-[#7CE5B5]';
+                              const fatcaClass =
+                                tax.fatca === 'none'
+                                  ? 'bg-white/[0.06] text-[#9AA5B4]'
+                                  : 'bg-[#D4AF5F]/14 text-[#E8C97A]';
+                              return (
+                                <>
+                                  <span
+                                    title={tax.crsNoteFr}
+                                    className={`rounded px-1 py-0.2 font-mono text-[9px] font-medium ${crsClass}`}
+                                  >
+                                    {getCrsShortBadge(tax.crs, item.countryCode)}
+                                  </span>
+                                  <span
+                                    title={tax.fatcaNoteFr}
+                                    className={`rounded px-1 py-0.2 font-mono text-[9px] font-medium ${fatcaClass}`}
+                                  >
+                                    {getFatcaShortBadge(tax.fatca)}
+                                  </span>
+                                </>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        <span
+                          className={`rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${badgeColor}`}
+                        >
+                          {formatSigned(item.pouvoirDeViePct)}
+                        </span>
+                        <span className="flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[#9AA5B4]">
+                          {item.deltaTrendPct >= 0 ? (
+                            <TrendingUp className="h-2.5 w-2.5 text-[#2EC486]" />
+                          ) : (
+                            <TrendingDown className="h-2.5 w-2.5 text-[#E5534B]" />
+                          )}
+                          {formatSigned(item.deltaTrendPct)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Living Standard Equivalent + Proportional Bar */}
+                    {(() => {
+                      const equiv = Math.max(0, refAmount * (1 + item.pouvoirDeViePct / 100));
+                      const delta = equiv - refAmount;
+                      const dSign = delta >= 0 ? '+' : '-';
+                      const textTone = isPlus50
+                        ? 'text-[#D4AF5F]'
+                        : isPositive
+                          ? 'text-[#2EC486]'
+                          : 'text-[#F27972]';
+                      return (
+                        <div className="flex items-center justify-between gap-2.5 pl-7">
+                          <span className={`shrink-0 font-mono text-[10.5px] tabular-nums ${textTone}`}>
+                            Équiv. {Math.round(equiv).toLocaleString('fr-FR')} {refRecord.symbol} (
+                            {dSign}
+                            {Math.round(Math.abs(delta)).toLocaleString('fr-FR')} {refRecord.symbol})
+                          </span>
+                          <div className="flex flex-1 items-center gap-1.5">
+                            <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                                style={{ width: `${barPct}%` }}
+                              />
+                            </div>
+                            {isPlus50 && (
+                              <span className="font-mono text-[10px] font-medium text-[#D4AF5F]">
+                                +50%
+                              </span>
+                            )}
+                            {isPlus10 && (
+                              <span className="font-mono text-[10px] font-medium text-[#2EC486]">
+                                +10%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </button>
+                </motion.li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

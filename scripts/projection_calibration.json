@@ -1,0 +1,65 @@
+{
+  "femme": {
+    "halfWidthRatio": 0.34,
+    "padTopRatio": 0.04,
+    "padBotRatio": 0.02,
+    "front": {
+      "yTop": 257,
+      "yBot": 1304,
+      "heightPx": 1047,
+      "cx": 322.0
+    },
+    "side": {
+      "yTop": 259,
+      "yBot": 1298,
+      "heightPx": 1039,
+      "cx": 186.0
+    },
+    "back": {
+      "yTop": 260,
+      "yBot": 1298,
+      "heightPx": 1038,
+      "cx": 226.0
+    }
+  },
+  "homme": {
+    "source": "C:\\Users\\Like_\\Downloads\\Gemini_Generated_Image_2cf87e41dbf4fe4b.jpeg",
+    "imageSize": [
+      2304,
+      1728
+    ],
+    "halfWidthRatio": 0.34,
+    "padTopRatio": 0.04,
+    "padBotRatio": 0.02,
+    "front": {
+      "yTop": 338,
+      "yBot": 1492,
+      "heightPx": 1154,
+      "cx": 202.0,
+      "panelX": [
+        865,
+        1269
+      ]
+    },
+    "side": {
+      "yTop": 338,
+      "yBot": 1492,
+      "heightPx": 1154,
+      "cx": 107.0,
+      "panelX": [
+        1366,
+        1571
+      ]
+    },
+    "back": {
+      "yTop": 336,
+      "yBot": 1489,
+      "heightPx": 1153,
+      "cx": 231.0,
+      "panelX": [
+        1725,
+        2187
+      ]
+    }
+  }
+}

@@ -18,9 +18,132 @@ function extractBetween(text, startMarker, endMarker) {
   return j === -1 ? text.slice(from) : text.slice(from, j);
 }
 
+/**
+ * Safely parses static TypeScript/JS object & array literals (comments, single quotes,
+ * unquoted keys, trailing commas) into plain data via JSON.parse — zero eval / new Function.
+ */
+function parseStaticLiteral(code) {
+  const tokens = [];
+  const len = code.length;
+  let i = 0;
+
+  while (i < len) {
+    const ch = code[i];
+
+    // Whitespace
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      i += 1;
+      continue;
+    }
+
+    // Line comment
+    if (ch === '/' && code[i + 1] === '/') {
+      i += 2;
+      while (i < len && code[i] !== '\n') i += 1;
+      continue;
+    }
+
+    // Block comment
+    if (ch === '/' && code[i + 1] === '*') {
+      i += 2;
+      while (i < len && !(code[i] === '*' && code[i + 1] === '/')) i += 1;
+      i += 2;
+      continue;
+    }
+
+    // Structural punctuation
+    if (ch === '{' || ch === '}' || ch === '[' || ch === ']' || ch === ':' || ch === ',') {
+      tokens.push({ type: 'punct', value: ch });
+      i += 1;
+      continue;
+    }
+
+    // Single- or double-quoted string literal -> normalized JSON string
+    if (ch === '\'' || ch === '"') {
+      const quote = ch;
+      let out = '"';
+      i += 1;
+      while (i < len && code[i] !== quote) {
+        const c = code[i];
+        if (c === '\\') {
+          const next = code[i + 1];
+          if (next === '\'') {
+            out += '\'';
+            i += 2;
+          } else if (next === '"') {
+            out += '\\"';
+            i += 2;
+          } else if (next === undefined) {
+            i += 1;
+          } else {
+            out += `\\${next}`;
+            i += 2;
+          }
+        } else if (c === '"') {
+          out += '\\"';
+          i += 1;
+        } else if (c === '\n') {
+          out += '\\n';
+          i += 1;
+        } else if (c === '\r') {
+          out += '\\r';
+          i += 1;
+        } else {
+          out += c;
+          i += 1;
+        }
+      }
+      i += 1; // skip closing quote
+      out += '"';
+      tokens.push({ type: 'string', value: out });
+      continue;
+    }
+
+    // Numbers (including negative / scientific notation / underscores)
+    if (ch === '-' || (ch >= '0' && ch <= '9')) {
+      let start = i;
+      i += 1;
+      while (i < len && /[0-9eE.+_-]/.test(code[i])) i += 1;
+      tokens.push({ type: 'number', value: code.slice(start, i).replaceAll('_', '') });
+      continue;
+    }
+
+    // Identifiers (true, false, null, or unquoted object keys)
+    if (/[A-Za-z_$]/.test(ch)) {
+      let start = i;
+      i += 1;
+      while (i < len && /[A-Za-z0-9_$]/.test(code[i])) i += 1;
+      tokens.push({ type: 'ident', value: code.slice(start, i) });
+      continue;
+    }
+
+    i += 1;
+  }
+
+  // Emit strict JSON: quote keys before ':', drop trailing commas before ']' or '}'
+  const out = [];
+  for (let t = 0; t < tokens.length; t += 1) {
+    const tok = tokens[t];
+    const next = tokens[t + 1];
+    if (tok.type === 'punct' && tok.value === ',' && next?.type === 'punct' && (next.value === '}' || next.value === ']')) {
+      continue;
+    }
+    if (next?.type === 'punct' && next.value === ':' && (tok.type === 'ident' || tok.type === 'number')) {
+      out.push(JSON.stringify(tok.value));
+      continue;
+    }
+    if (tok.type === 'ident' && tok.value === 'undefined') {
+      out.push('null');
+      continue;
+    }
+    out.push(tok.value);
+  }
+
+  return JSON.parse(out.join(''));
+}
+
 function evalJsLiteral(code) {
-  // Runs strictly on our own local static data snapshots inside src/data
-  return new Function(`"use strict"; return (${code});`)();
+  return parseStaticLiteral(code);
 }
 
 function loadStaticSnapshots() {

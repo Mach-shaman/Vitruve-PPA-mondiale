@@ -25,8 +25,10 @@ function isLoopbackHostHeader(hostHeader) {
     const portPart = raw.slice(endIdx + 1);
     return LOOPBACK_HOSTS.has(host) && (portPart === '' || /^:\d{1,5}$/.test(portPart));
   }
-  const [host, portPart] = raw.split(':');
-  return LOOPBACK_HOSTS.has(host) && (portPart === undefined || /^\d{1,5}$/.test(portPart));
+  const parts = raw.split(':');
+  if (parts.length > 2) return false;
+  const [host, portPart] = parts;
+  return LOOPBACK_HOSTS.has(host) && (parts.length === 1 || /^\d{1,5}$/.test(portPart));
 }
 
 function isAllowedLocalOrigin(originHeader) {
@@ -62,7 +64,8 @@ function isRfc1918OrLoopback(hostname) {
 }
 
 function assertSafeOutboundUrl(rawUrl, { allowLocalhostHttp = false, label = 'URL' } = {}) {
-  const trimmed = String(rawUrl ?? '').trim().replace(/\/+$/, '');
+  let trimmed = String(rawUrl ?? '').trim();
+  while (trimmed.endsWith('/')) trimmed = trimmed.slice(0, -1);
   let parsed;
   try {
     parsed = new URL(trimmed);
@@ -162,8 +165,8 @@ function readLocalManifest() {
 }
 
 function compareSemver(a, b) {
-  const pa = String(a ?? '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b ?? '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pa = String(a ?? '0.0.0').replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = String(b ?? '0.0.0').replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i += 1) {
     if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
   }
@@ -387,7 +390,7 @@ export function vitruveLocalBridgePlugin() {
                 ['rev-list', '--count', 'HEAD..@{u}'],
                 { cwd: PROJECT_ROOT, timeout: 5000 },
               );
-              gitBehindCount = parseInt(stdout.trim(), 10) || 0;
+              gitBehindCount = Number.parseInt(stdout.trim(), 10) || 0;
               updateAvailable = gitBehindCount > 0;
               sourceLabel = `Dépôt Git local (${git.branch})`;
               if (updateAvailable) {

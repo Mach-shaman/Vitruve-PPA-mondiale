@@ -1188,7 +1188,10 @@ export async function loadHumanRig(
   const buf = await res.arrayBuffer();
   const dv = new DataView(buf);
   const headerLen = dv.getUint32(0, true);
-  const headerJson = new TextDecoder('utf-8').decode(new Uint8Array(buf, 4, headerLen)).replace(/\0+$/, '');
+  const rawHeader = new TextDecoder('utf-8').decode(new Uint8Array(buf, 4, headerLen));
+  let headerEnd = rawHeader.length;
+  while (headerEnd > 0 && rawHeader.codePointAt(headerEnd - 1) === 0) headerEnd -= 1;
+  const headerJson = rawHeader.slice(0, headerEnd);
   const header: BinaryHeader = JSON.parse(headerJson);
 
   let offset = 4 + headerLen;

@@ -1,11 +1,20 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "releasedAt": "2026-12-27",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.5.3",
+      "date": "2026-12-27",
+      "highlights": [
+        "Correction complète des 13 alertes SonarQube Cloud (0 vulnérabilité, 0 bug sur server/ et src/)",
+        "Remplacement total de new Function() dans server/vitruve-data.mjs par un parseur JSON statique pur O(n) sans exécution dynamique",
+        "Durcissement CORS strict (origine reconstruite) dans vitruve-mcp.mjs, suppression des regex ReDoS et ajout des valeurs initiales reduce() / void async"
+      ]
+    },
     {
       "version": "1.5.2",
       "date": "2026-12-27",

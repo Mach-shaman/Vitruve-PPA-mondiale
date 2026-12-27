@@ -325,7 +325,7 @@ export function ConnectUpdateModal({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const res = await fetch('/api/local/status');
         if (res.ok) {

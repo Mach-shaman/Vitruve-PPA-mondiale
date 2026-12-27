@@ -27,6 +27,13 @@ const SERVER_INFO = {
 const MAX_MCP_BODY_BYTES = 512 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
+const SAFE_LOOPBACK_MAP = new Map([
+  ['127.0.0.1', '127.0.0.1'],
+  ['localhost', 'localhost'],
+  ['::1', '[::1]'],
+  ['[::1]', '[::1]'],
+]);
+
 function isLoopbackHostHeader(hostHeader) {
   if (!hostHeader) return true;
   const raw = String(hostHeader).trim().toLowerCase();
@@ -37,23 +44,29 @@ function isLoopbackHostHeader(hostHeader) {
     const portPart = raw.slice(endIdx + 1);
     return LOOPBACK_HOSTS.has(host) && (portPart === '' || /^:\d{1,5}$/.test(portPart));
   }
-  const [host, portPart] = raw.split(':');
-  return LOOPBACK_HOSTS.has(host) && (portPart === undefined || /^\d{1,5}$/.test(portPart));
+  const parts = raw.split(':');
+  if (parts.length > 2) return false;
+  const [host, portPart] = parts;
+  return LOOPBACK_HOSTS.has(host) && (parts.length === 1 || /^\d{1,5}$/.test(portPart));
 }
 
 function getAllowedCorsOrigin(originHeader) {
   if (!originHeader) return null;
   const raw = String(originHeader).trim();
-  if (raw === 'tauri://localhost' || raw === 'https://tauri.localhost') return raw;
+  if (raw === 'tauri://localhost') return 'tauri://localhost';
+  if (raw === 'https://tauri.localhost') return 'https://tauri.localhost';
   try {
     const u = new URL(raw);
-    if ((u.protocol === 'http:' || u.protocol === 'https:') && LOOPBACK_HOSTS.has(u.hostname.toLowerCase())) {
-      return raw;
-    }
+    const safeProto = u.protocol === 'https:' ? 'https' : u.protocol === 'http:' ? 'http' : null;
+    const safeHost = SAFE_LOOPBACK_MAP.get(u.hostname.toLowerCase()) ?? null;
+    if (!safeProto || !safeHost) return null;
+    if (!u.port) return `${safeProto}://${safeHost}`;
+    const portNum = Number.parseInt(u.port, 10);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
+    return `${safeProto}://${safeHost}:${portNum}`;
   } catch {
     return null;
   }
-  return null;
 }
 
 const MCP_TOOLS = [

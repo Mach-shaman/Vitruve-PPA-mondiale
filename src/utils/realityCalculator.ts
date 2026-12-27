@@ -124,8 +124,10 @@ function getCommodityIndexAtYear(
   const yrs = Object.keys(rec.yearlyUsd)
     .map(Number)
     .sort((a, b) => a - b);
-  const nearest = yrs.reduce((best, y) =>
-    Math.abs(y - year) < Math.abs(best - year) ? y : best,
+  if (yrs.length === 0) return rec.latestValueUsd;
+  const nearest = yrs.reduce(
+    (best, y) => (Math.abs(y - year) < Math.abs(best - year) ? y : best),
+    yrs[0],
   );
   return rec.yearlyUsd[nearest] ?? rec.latestValueUsd;
 }
@@ -143,8 +145,9 @@ function getCpiAtYear(
   if (yrs.length === 0) return null;
   if (year >= yrs[yrs.length - 1]) return series[yrs[yrs.length - 1]];
   if (year <= yrs[0]) return series[yrs[0]];
-  const nearest = yrs.reduce((best, y) =>
-    Math.abs(y - year) < Math.abs(best - year) ? y : best,
+  const nearest = yrs.reduce(
+    (best, y) => (Math.abs(y - year) < Math.abs(best - year) ? y : best),
+    yrs[0],
   );
   return series[nearest] ?? null;
 }

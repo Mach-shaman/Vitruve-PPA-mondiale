@@ -476,8 +476,9 @@ export function computeInflationErosion(params: {
   const targetYr = playbackYear !== null ? playbackYear : endYear;
   const activePoint =
     points.find((p) => p.year === targetYr) ??
-    points.reduce((best, p) =>
-      Math.abs(p.year - targetYr) < Math.abs(best.year - targetYr) ? p : best,
+    points.reduce(
+      (best, p) => (Math.abs(p.year - targetYr) < Math.abs(best.year - targetYr) ? p : best),
+      points[0],
     );
 
   // Bitcoin comparison (valid from 2013 onward)

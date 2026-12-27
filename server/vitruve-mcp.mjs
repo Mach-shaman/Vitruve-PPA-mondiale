@@ -21,8 +21,40 @@ import {
 
 const SERVER_INFO = {
   name: 'vitruve-ppa-mcp',
-  version: '1.5.0',
+  version: '1.5.2',
 };
+
+const MAX_MCP_BODY_BYTES = 512 * 1024;
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+function isLoopbackHostHeader(hostHeader) {
+  if (!hostHeader) return true;
+  const raw = String(hostHeader).trim().toLowerCase();
+  if (raw.startsWith('[')) {
+    const endIdx = raw.indexOf(']');
+    if (endIdx === -1) return false;
+    const host = raw.slice(0, endIdx + 1);
+    const portPart = raw.slice(endIdx + 1);
+    return LOOPBACK_HOSTS.has(host) && (portPart === '' || /^:\d{1,5}$/.test(portPart));
+  }
+  const [host, portPart] = raw.split(':');
+  return LOOPBACK_HOSTS.has(host) && (portPart === undefined || /^\d{1,5}$/.test(portPart));
+}
+
+function getAllowedCorsOrigin(originHeader) {
+  if (!originHeader) return null;
+  const raw = String(originHeader).trim();
+  if (raw === 'tauri://localhost' || raw === 'https://tauri.localhost') return raw;
+  try {
+    const u = new URL(raw);
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && LOOPBACK_HOSTS.has(u.hostname.toLowerCase())) {
+      return raw;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 const MCP_TOOLS = [
   {
@@ -330,9 +362,30 @@ function startStdioServer() {
 
 function startHttpServer(port) {
   const server = http.createServer(async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Vary', 'Origin');
+
+    const sendJson = (status, data) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(data, null, 2));
+    };
+
+    // Anti-DNS-rebinding & strict local-only CORS (works on Windows, macOS, Linux + Tauri/Electron)
+    if (!isLoopbackHostHeader(req.headers.host)) {
+      return sendJson(403, { error: 'Accès refusé (Host non local).' });
+    }
+    const origin = req.headers.origin;
+    const allowedOrigin = getAllowedCorsOrigin(origin);
+    if (origin && !allowedOrigin) {
+      return sendJson(403, { error: 'Origine externe non autorisée sur le serveur MCP local.' });
+    }
+    if (allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
@@ -341,10 +394,6 @@ function startHttpServer(port) {
     }
 
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
-    const sendJson = (status, data) => {
-      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(data, null, 2));
-    };
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
@@ -391,7 +440,14 @@ function startHttpServer(port) {
       }
       if (req.method === 'POST' && (url.pathname === '/mcp' || url.pathname === '/')) {
         const chunks = [];
-        for await (const chunk of req) chunks.push(chunk);
+        let totalBytes = 0;
+        for await (const chunk of req) {
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_MCP_BODY_BYTES) {
+            return sendJson(413, { error: 'Requête MCP trop volumineuse (limite 512 Ko).' });
+          }
+          chunks.push(chunk);
+        }
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         const response = await handleJsonRpc(body);
         if (!response) {
@@ -425,7 +481,11 @@ function startHttpServer(port) {
 const args = process.argv.slice(2);
 if (args.includes('--http')) {
   const portIdx = args.indexOf('--port');
-  const port = portIdx !== -1 ? Number(args[portIdx + 1]) || 3847 : 3847;
+  const parsedPort = portIdx !== -1 ? Number(args[portIdx + 1]) : 3847;
+  const port =
+    Number.isInteger(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535
+      ? parsedPort
+      : 3847;
   startHttpServer(port);
 } else {
   startStdioServer();

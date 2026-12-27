@@ -1,7 +1,7 @@
 {
   "name": "vitruve-ppa",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "type": "module",
   "bin": {
     "vitruve": "./server/vitruve-cli.mjs"

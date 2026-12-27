@@ -1,11 +1,20 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "releasedAt": "2026-12-27",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.5.2",
+      "date": "2026-12-27",
+      "highlights": [
+        "Durcissement cybersécurité bureau (Windows, macOS, Linux) : protection anti-CSRF et anti-DNS-rebinding (Host/Origin/Content-Type stricts) sur le pont local et le serveur MCP",
+        "Protection SSRF : blocage des IP privées/métadonnées cloud, HTTPS obligatoire hors loopback, suppression de la route morte et restriction du jeton GitHub à api.github.com",
+        "Secrets (clé API IA et jeton GitHub) isolés en sessionStorage uniquement, validation stricte https:// des liens de release, limite JSON 512 Ko et en-têtes HTTP de sécurité"
+      ]
+    },
     {
       "version": "1.5.1",
       "date": "2026-12-27",

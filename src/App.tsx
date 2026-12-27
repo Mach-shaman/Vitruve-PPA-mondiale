@@ -186,13 +186,12 @@ export default function App() {
           if (saved) {
             const parsed = JSON.parse(saved) as {
               githubRepo?: string;
-              githubToken?: string;
               manifestUrl?: string;
             };
             githubRepo = parsed.githubRepo ?? '';
-            githubToken = parsed.githubToken ?? '';
             manifestUrl = parsed.manifestUrl ?? '';
           }
+          githubToken = globalThis.sessionStorage?.getItem('vitruve_gh_token_session_v1') ?? '';
         } catch {
           // Ignore storage errors
         }
@@ -1247,17 +1246,18 @@ export default function App() {
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>Mettre à jour</span>
                     </button>
-                    {detectedUpdate.downloadUrl && (
-                      <a
-                        href={detectedUpdate.downloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0D12] px-2.5 py-1.5 text-[11px] text-[#F3EFE6] hover:border-[#D4AF5F]/50"
-                      >
-                        <span>Release</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
+                    {detectedUpdate.downloadUrl &&
+                      /^https:\/\//i.test(detectedUpdate.downloadUrl) && (
+                        <a
+                          href={detectedUpdate.downloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0D12] px-2.5 py-1.5 text-[11px] text-[#F3EFE6] hover:border-[#D4AF5F]/50"
+                        >
+                          <span>Release</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
                   </div>
                   <div className="flex items-center gap-2.5">
                     <button
@@ -1321,7 +1321,7 @@ export default function App() {
                 <a
                   href="https://www.oecd.org/fr/data.html"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   data-tooltip={[
                     dataset.meta.status === 'live'
                       ? '🟢 Vert (Live) : toutes les sources (4/4) ont répondu en direct.'

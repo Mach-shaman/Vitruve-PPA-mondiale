@@ -12,19 +12,130 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+const MAX_BODY_BYTES = 512 * 1024; // 512 KB cap to prevent local memory DoS
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+function isLoopbackHostHeader(hostHeader) {
+  if (!hostHeader) return true;
+  const raw = String(hostHeader).trim().toLowerCase();
+  if (raw.startsWith('[')) {
+    const endIdx = raw.indexOf(']');
+    if (endIdx === -1) return false;
+    const host = raw.slice(0, endIdx + 1);
+    const portPart = raw.slice(endIdx + 1);
+    return LOOPBACK_HOSTS.has(host) && (portPart === '' || /^:\d{1,5}$/.test(portPart));
+  }
+  const [host, portPart] = raw.split(':');
+  return LOOPBACK_HOSTS.has(host) && (portPart === undefined || /^\d{1,5}$/.test(portPart));
+}
+
+function isAllowedLocalOrigin(originHeader) {
+  if (!originHeader) return true;
+  const raw = String(originHeader).trim();
+  if (raw === 'tauri://localhost' || raw === 'https://tauri.localhost') return true;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return LOOPBACK_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function isPrivateOrMetadataHost(hostname) {
+  const h = String(hostname ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'metadata.google.internal' || h === 'metadata' || h === '0.0.0.0' || h === '::') {
+    return true;
+  }
+  if (/^169\.254\./.test(h) || /^fe80:/i.test(h)) return true;
+  return false;
+}
+
+function isRfc1918OrLoopback(hostname) {
+  const h = String(hostname ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (LOOPBACK_HOSTS.has(h) || h.endsWith('.local')) return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+  if (/^(fc|fd)[0-9a-f]{2}:/i.test(h)) return true;
+  return false;
+}
+
+function assertSafeOutboundUrl(rawUrl, { allowLocalhostHttp = false, label = 'URL' } = {}) {
+  const trimmed = String(rawUrl ?? '').trim().replace(/\/+$/, '');
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`${label} invalide.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${label} invalide (protocole autorisé : https://).`);
+  }
+  if (isPrivateOrMetadataHost(parsed.hostname)) {
+    throw new Error(`${label} bloquée pour raison de sécurité (adresse réservée).`);
+  }
+  const isLocal = LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  if (allowLocalhostHttp) {
+    if (parsed.protocol === 'http:' && !isLocal) {
+      throw new Error(
+        `${label} : HTTP en clair autorisé uniquement en local (127.0.0.1 / localhost). Utilisez https:// pour un serveur distant.`,
+      );
+    }
+  } else {
+    if (parsed.protocol !== 'https:') {
+      throw new Error(`${label} : protocole https:// obligatoire.`);
+    }
+    if (isRfc1918OrLoopback(parsed.hostname)) {
+      throw new Error(`${label} bloquée (adresse réseau locale ou privée non autorisée).`);
+    }
+  }
+  return { url: trimmed, parsed };
+}
+
+function sanitizeExternalHttpsUrl(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(String(rawUrl).trim());
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (c) => chunks.push(c));
+    let totalBytes = 0;
+    let aborted = false;
+    req.on('data', (c) => {
+      if (aborted) return;
+      totalBytes += c.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        aborted = true;
+        const err = new Error('Requête trop volumineuse (limite 512 Ko).');
+        err.statusCode = 413;
+        req.destroy();
+        reject(err);
+        return;
+      }
+      chunks.push(c);
+    });
     req.on('end', () => {
+      if (aborted) return;
       try {
         const raw = Buffer.concat(chunks).toString('utf8').trim();
         resolve(raw ? JSON.parse(raw) : {});
       } catch (err) {
-        reject(err);
+        const parseErr = new Error('Corps JSON invalide.');
+        parseErr.statusCode = 400;
+        reject(parseErr);
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (!aborted) reject(err);
+    });
   });
 }
 
@@ -76,11 +187,11 @@ async function detectGitInfo() {
 }
 
 function normalizeEndpointBase(rawUrl) {
-  const trimmed = String(rawUrl ?? '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(trimmed)) {
-    throw new Error('URL du moteur IA invalide (doit commencer par http:// ou https://).');
-  }
-  return trimmed;
+  const { url } = assertSafeOutboundUrl(rawUrl, {
+    allowLocalhostHttp: true,
+    label: 'URL du moteur IA',
+  });
+  return url;
 }
 
 export function vitruveLocalBridgePlugin() {
@@ -89,6 +200,28 @@ export function vitruveLocalBridgePlugin() {
       const urlStr = req.url ?? '/';
       if (!urlStr.startsWith('/api/local/') && !urlStr.startsWith('/api/v1/')) {
         return next();
+      }
+
+      // Security gate: block DNS rebinding & cross-site CSRF on local desktop endpoints
+      if (!isLoopbackHostHeader(req.headers.host)) {
+        return sendJson(res, 403, { ok: false, error: 'Accès refusé (Host non local).' });
+      }
+      const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+      if (secFetchSite === 'cross-site') {
+        return sendJson(res, 403, { ok: false, error: 'Requête cross-site refusée.' });
+      }
+      if (!isAllowedLocalOrigin(req.headers.origin)) {
+        return sendJson(res, 403, { ok: false, error: 'Origine externe non autorisée.' });
+      }
+      if (req.method === 'POST' && urlStr.startsWith('/api/local/')) {
+        const ct = String(req.headers['content-type'] ?? '').toLowerCase();
+        // Requiring application/json triggers a CORS preflight in browsers, blocking simple cross-origin CSRF
+        if (!ct.includes('application/json')) {
+          return sendJson(res, 415, {
+            ok: false,
+            error: 'Content-Type application/json requis pour les actions locales.',
+          });
+        }
       }
 
       const parsedUrl = new URL(urlStr, 'http://127.0.0.1');
@@ -174,10 +307,21 @@ export function vitruveLocalBridgePlugin() {
           let sourceLabel = 'Installation locale';
           let gitBehindCount = 0;
 
-          if (manifestUrl && /^https?:\/\//i.test(manifestUrl)) {
+          if (manifestUrl) {
+            const { url: safeManifestUrl, parsed: manifestParsed } = assertSafeOutboundUrl(
+              manifestUrl,
+              { allowLocalhostHttp: false, label: 'URL du manifeste' },
+            );
             const headers = { 'User-Agent': 'Vitruve-PPA-Updater/1.5', Accept: 'application/json' };
-            if (githubToken) headers.Authorization = `Bearer ${githubToken}`;
-            const r = await fetch(manifestUrl, { headers });
+            // Never forward githubToken to arbitrary third-party hosts!
+            if (
+              githubToken &&
+              (manifestParsed.hostname === 'api.github.com' ||
+                manifestParsed.hostname === 'raw.githubusercontent.com')
+            ) {
+              headers.Authorization = `Bearer ${githubToken}`;
+            }
+            const r = await fetch(safeManifestUrl, { headers });
             if (!r.ok) throw new Error(`Impossible de lire le manifeste (HTTP ${r.status}).`);
             const remote = await r.json();
             latestVersion = String(remote.version ?? manifest.version).replace(/^v/i, '');
@@ -185,7 +329,7 @@ export function vitruveLocalBridgePlugin() {
             releaseNotes = Array.isArray(remote.changelog?.[0]?.highlights)
               ? remote.changelog[0].highlights.join('\n• ')
               : String(remote.notes ?? '');
-            downloadUrl = remote.downloadUrl ?? manifestUrl;
+            downloadUrl = sanitizeExternalHttpsUrl(remote.downloadUrl) ?? sanitizeExternalHttpsUrl(safeManifestUrl);
             sourceLabel = 'Manifeste distant (version.json)';
           } else if (repo && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
             const ghHeaders = {
@@ -202,7 +346,7 @@ export function vitruveLocalBridgePlugin() {
               updateAvailable = compareSemver(latestVersion, manifest.version) > 0;
               releaseNotes = String(rel.body ?? '').slice(0, 1200);
               const zipAsset = Array.isArray(rel.assets) ? rel.assets[0] : null;
-              downloadUrl = zipAsset?.browser_download_url ?? rel.html_url ?? null;
+              downloadUrl = sanitizeExternalHttpsUrl(zipAsset?.browser_download_url ?? rel.html_url);
               sourceLabel = `GitHub Releases (${repo}${githubToken ? ' · privé' : ''})`;
             } else if (r.status === 404) {
               // Fallback: check public/version.json directly on the GitHub repo (works even without creating a Release tag)
@@ -217,7 +361,7 @@ export function vitruveLocalBridgePlugin() {
               );
               if (!vr.ok) {
                 throw new Error(
-                  `Aucune release ni version.json trouvé sur GitHub (${repo}) — vérifie le nom ou ajoute un jeton si le dépôt est privé.`,
+                  `Aucune release ni version.json trouvé sur GitHub (${repo}) — vérifiez le nom ou ajoutez un jeton si le dépôt est privé.`,
                 );
               }
               const remote = await vr.json();
@@ -226,7 +370,7 @@ export function vitruveLocalBridgePlugin() {
               releaseNotes = Array.isArray(remote.changelog?.[0]?.highlights)
                 ? `• ${remote.changelog[0].highlights.join('\n• ')}`
                 : '';
-              downloadUrl = `https://github.com/${repo}`;
+              downloadUrl = sanitizeExternalHttpsUrl(`https://github.com/${repo}`);
               sourceLabel = `GitHub (${repo}${githubToken ? ' · privé' : ''})`;
             } else {
               throw new Error(
@@ -299,36 +443,7 @@ export function vitruveLocalBridgePlugin() {
           });
         }
 
-        // --- Remote Hot-Data Feed (public/data-updates.json from public or private GitHub repo) ---
-        if (req.method === 'POST' && parsedUrl.pathname === '/api/local/remote-data') {
-          const body = await readJsonBody(req);
-          const repo = String(body.githubRepo ?? '').trim();
-          const githubToken = String(body.githubToken ?? '').trim();
-          const dataUrl = String(body.dataUrl ?? '').trim();
-
-          let targetUrl = '';
-          const headers = { 'User-Agent': 'Vitruve-PPA-DataFeed/1.5', Accept: 'application/json' };
-
-          if (dataUrl && /^https?:\/\//i.test(dataUrl)) {
-            targetUrl = dataUrl;
-            if (githubToken) headers.Authorization = `Bearer ${githubToken}`;
-          } else if (repo && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-            targetUrl = `https://api.github.com/repos/${repo}/contents/public/data-updates.json`;
-            headers.Accept = 'application/vnd.github.raw+json';
-            if (githubToken) headers.Authorization = `Bearer ${githubToken}`;
-          } else {
-            return sendJson(res, 200, { ok: false, data: null });
-          }
-
-          const r = await fetch(targetUrl, { headers });
-          if (!r.ok) {
-            return sendJson(res, 200, { ok: false, data: null, status: r.status });
-          }
-          const data = await r.json();
-          return sendJson(res, 200, { ok: true, data });
-        }
-
-function detectAiProtocol(endpointUrl, explicitProtocol) {
+        function detectAiProtocol(endpointUrl, explicitProtocol) {
   if (explicitProtocol === 'anthropic' || explicitProtocol === 'gemini' || explicitProtocol === 'openai') {
     return explicitProtocol;
   }
@@ -565,7 +680,11 @@ function detectAiProtocol(endpointUrl, explicitProtocol) {
 
         return next();
       } catch (err) {
-        return sendJson(res, 500, {
+        const statusCode =
+          typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
+            ? err.statusCode
+            : 500;
+        return sendJson(res, statusCode, {
           ok: false,
           error: err instanceof Error ? err.message : String(err),
         });

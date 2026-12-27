@@ -188,7 +188,27 @@ interface ConnectUpdateModalProps {
   onSimulateUpdatePopup: () => void;
 }
 
+const AI_SESSION_KEY = 'vitruve_ai_apikey_session_v1';
+const GH_TOKEN_SESSION_KEY = 'vitruve_gh_token_session_v1';
+
+function isSafeHttpsUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function readStoredAiConfig(): AiEngineConfig {
+  const sessionKey = (() => {
+    try {
+      return globalThis.sessionStorage?.getItem(AI_SESSION_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  })();
   try {
     const raw = globalThis.localStorage?.getItem(AI_CONFIG_KEY);
     if (raw) {
@@ -199,7 +219,7 @@ function readStoredAiConfig(): AiEngineConfig {
           protocol: parsed.protocol ?? 'openai',
           endpointUrl: parsed.endpointUrl,
           model: parsed.model ?? 'llama3.2',
-          apiKey: parsed.apiKey ?? '',
+          apiKey: sessionKey,
         };
       }
     }
@@ -211,7 +231,7 @@ function readStoredAiConfig(): AiEngineConfig {
     protocol: 'openai',
     endpointUrl: 'http://127.0.0.1:11434/v1',
     model: 'llama3.2',
-    apiKey: '',
+    apiKey: sessionKey,
   };
 }
 
@@ -220,24 +240,30 @@ function readStoredUpdateSource(): {
   githubToken: string;
   manifestUrl: string;
 } {
+  const sessionToken = (() => {
+    try {
+      return globalThis.sessionStorage?.getItem(GH_TOKEN_SESSION_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  })();
   try {
     const raw = globalThis.localStorage?.getItem(UPDATE_SOURCE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as {
         githubRepo?: string;
-        githubToken?: string;
         manifestUrl?: string;
       };
       return {
         githubRepo: parsed.githubRepo ?? '',
-        githubToken: parsed.githubToken ?? '',
+        githubToken: sessionToken,
         manifestUrl: parsed.manifestUrl ?? '',
       };
     }
   } catch {
     // Ignore storage errors
   }
-  return { githubRepo: '', githubToken: '', manifestUrl: '' };
+  return { githubRepo: '', githubToken: sessionToken, manifestUrl: '' };
 }
 
 export function ConnectUpdateModal({
@@ -349,7 +375,14 @@ export function ConnectUpdateModal({
 
   useEffect(() => {
     try {
-      globalThis.localStorage?.setItem(AI_CONFIG_KEY, JSON.stringify(aiConfig));
+      // Persist non-sensitive preferences in localStorage; keep API key in sessionStorage only
+      const { apiKey, ...nonSensitive } = aiConfig;
+      globalThis.localStorage?.setItem(AI_CONFIG_KEY, JSON.stringify(nonSensitive));
+      if (apiKey) {
+        globalThis.sessionStorage?.setItem(AI_SESSION_KEY, apiKey);
+      } else {
+        globalThis.sessionStorage?.removeItem(AI_SESSION_KEY);
+      }
     } catch {
       // Ignore storage errors
     }
@@ -357,7 +390,14 @@ export function ConnectUpdateModal({
 
   useEffect(() => {
     try {
-      globalThis.localStorage?.setItem(UPDATE_SOURCE_KEY, JSON.stringify(updateSource));
+      // Persist repo/manifest URL in localStorage; keep GitHub PAT strictly in sessionStorage
+      const { githubToken, ...nonSensitive } = updateSource;
+      globalThis.localStorage?.setItem(UPDATE_SOURCE_KEY, JSON.stringify(nonSensitive));
+      if (githubToken) {
+        globalThis.sessionStorage?.setItem(GH_TOKEN_SESSION_KEY, githubToken);
+      } else {
+        globalThis.sessionStorage?.removeItem(GH_TOKEN_SESSION_KEY);
+      }
     } catch {
       // Ignore storage errors
     }
@@ -714,7 +754,11 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
     setUpdateError(null);
     setApplyOutput(null);
     try {
-      const res = await fetch('/api/local/update/apply', { method: 'POST' });
+      const res = await fetch('/api/local/update/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
       const data = (await res.json()) as { ok?: boolean; output?: string; error?: string };
       if (!res.ok || !data.ok) {
         throw new Error(data.error ?? `HTTP ${res.status}`);
@@ -893,7 +937,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                     <div className="mt-2.5 flex flex-wrap items-end gap-2">
                       <label className="min-w-[200px] flex-1">
                         <span className="text-[10.5px] text-[#9AA5B4]">
-                          Clé API (optionnelle en local · stockée uniquement dans votre navigateur)
+                          Clé API (optionnelle en local · session uniquement, effacée à la fermeture)
                         </span>
                         <div className="mt-1 flex items-center gap-1.5">
                           <input
@@ -1301,7 +1345,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                             onChange={(e) =>
                               setUpdateSource((prev) => ({ ...prev, githubToken: e.target.value }))
                             }
-                            placeholder="github_pat_… (stocké uniquement dans ce navigateur)"
+                            placeholder="github_pat_… (session uniquement, effacé à la fermeture)"
                             className="w-full rounded-lg border border-white/10 bg-[#11161F] px-2.5 py-1.5 font-mono text-xs text-[#F3EFE6] focus:border-[#D4AF5F]/60 focus:outline-none"
                           />
                           {updateSource.githubToken && (
@@ -1408,11 +1452,11 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                                 </button>
                               </div>
                             )}
-                            {updateResult.downloadUrl && (
+                            {isSafeHttpsUrl(updateResult.downloadUrl) && (
                               <a
-                                href={updateResult.downloadUrl}
+                                href={updateResult.downloadUrl!}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF5F]/45 bg-[#D4AF5F]/15 px-3 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
                               >
                                 <Download className="h-3.5 w-3.5" />

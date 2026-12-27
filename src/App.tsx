@@ -127,6 +127,7 @@ export default function App() {
   const [refAmountError, setRefAmountError] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
+  const [drawerExpanded, setDrawerExpanded] = useState<boolean>(false);
 
   const [panelView, setPanelView] = useState<PanelView>('ppa');
   const [filter, setFilter] = useState<RankingFilter>('all');
@@ -1597,64 +1598,90 @@ export default function App() {
             </div>
           )}
 
-          {panelView === 'ppa' ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <AnimatePresence mode="wait">
-                {selectedTarget && (
-                  <div className="order-1 shrink-0 lg:order-2 lg:max-h-[48%] lg:overflow-y-auto">
-                    <CurrencyDetailDrawer
-                      key={`${refRecord.countryCode}-${selectedTarget.countryCode}`}
-                      refRecord={refRecord}
-                      target={selectedTarget}
-                      targetMacro={macroDataset.byCountry[selectedTarget.countryCode]}
-                      targetTaxInfo={liveTaxCbdc.taxByCountry[selectedTarget.countryCode]}
-                      targetCbdcInfo={liveTaxCbdc.cbdcByCountry[selectedTarget.countryCode]}
-                      catalogScope={catalogScope}
-                      mood={getMoodFromScore(selectedTarget.pouvoirDeViePct)}
-                      budget={refAmount}
-                      onChangeBudget={handleChangeRefAmountPreset}
-                      onClose={() => {
-                        soundEngine.playUiTick();
-                        setSelectedCountryCode(null);
-                      }}
-                    />
-                  </div>
-                )}
-              </AnimatePresence>
+          {panelView === 'ppa' ? (() => {
+            const compactListWithDrawer = Boolean(selectedTarget) && filteredRanked.length <= 3;
+            return (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <AnimatePresence mode="wait">
+                  {selectedTarget && (
+                    <div
+                      className={
+                        drawerExpanded
+                          ? 'order-1 min-h-0 flex-1 overflow-y-auto lg:order-2'
+                          : compactListWithDrawer
+                            ? 'order-1 shrink-0 lg:order-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto'
+                            : 'order-1 shrink-0 lg:order-2 lg:max-h-[60%] lg:overflow-y-auto'
+                      }
+                    >
+                      <CurrencyDetailDrawer
+                        key={`${refRecord.countryCode}-${selectedTarget.countryCode}`}
+                        refRecord={refRecord}
+                        target={selectedTarget}
+                        targetMacro={macroDataset.byCountry[selectedTarget.countryCode]}
+                        targetTaxInfo={liveTaxCbdc.taxByCountry[selectedTarget.countryCode]}
+                        targetCbdcInfo={liveTaxCbdc.cbdcByCountry[selectedTarget.countryCode]}
+                        catalogScope={catalogScope}
+                        mood={getMoodFromScore(selectedTarget.pouvoirDeViePct)}
+                        budget={refAmount}
+                        onChangeBudget={handleChangeRefAmountPreset}
+                        expanded={drawerExpanded}
+                        onToggleExpand={() => {
+                          soundEngine.playUiTick();
+                          setDrawerExpanded((prev) => !prev);
+                        }}
+                        onClose={() => {
+                          soundEngine.playUiTick();
+                          setDrawerExpanded(false);
+                          setSelectedCountryCode(null);
+                        }}
+                      />
+                    </div>
+                  )}
+                </AnimatePresence>
 
-              <div className="order-2 flex min-h-0 flex-1 flex-col lg:order-1">
-                <RankingPanel
-                  refRecord={refRecord}
-                  refAmount={refAmount}
-                  catalogScope={catalogScope}
-                  items={filteredRanked}
-                  totalCount={allRanked.length}
-                  countPlus10={globalSummary.countPlus10}
-                  countPlus50={globalSummary.countPlus50}
-                  avgPouvoirDeViePct={globalSummary.avgPouvoirDeViePct}
-                  filter={filter}
-                  onChangeFilter={(f) => {
-                    soundEngine.playUiTick();
-                    setFilter(f);
-                  }}
-                  taxFilter={taxFilter}
-                  onChangeTaxFilter={(tf) => {
-                    soundEngine.playUiTick();
-                    setTaxFilter(tf);
-                  }}
-                  sort={sort}
-                  onChangeSort={(s) => {
-                    soundEngine.playUiTick();
-                    setSort(s);
-                  }}
-                  search={search}
-                  onChangeSearch={setSearch}
-                  selectedCountryCode={selectedTarget?.countryCode ?? null}
-                  onSelectCountry={handleSelectCountry}
-                />
+                <div
+                  className={
+                    drawerExpanded && selectedTarget
+                      ? 'order-2 hidden min-h-0 flex-1 flex-col lg:order-1'
+                      : compactListWithDrawer
+                        ? 'order-2 flex shrink-0 flex-col lg:order-1'
+                        : 'order-2 flex min-h-0 flex-1 flex-col lg:order-1 lg:min-h-[200px]'
+                  }
+                >
+                  <RankingPanel
+                    refRecord={refRecord}
+                    refAmount={refAmount}
+                    catalogScope={catalogScope}
+                    items={filteredRanked}
+                    totalCount={allRanked.length}
+                    countPlus10={globalSummary.countPlus10}
+                    countPlus50={globalSummary.countPlus50}
+                    avgPouvoirDeViePct={globalSummary.avgPouvoirDeViePct}
+                    filter={filter}
+                    onChangeFilter={(f) => {
+                      soundEngine.playUiTick();
+                      setFilter(f);
+                    }}
+                    taxFilter={taxFilter}
+                    onChangeTaxFilter={(tf) => {
+                      soundEngine.playUiTick();
+                      setTaxFilter(tf);
+                    }}
+                    sort={sort}
+                    onChangeSort={(s) => {
+                      soundEngine.playUiTick();
+                      setSort(s);
+                    }}
+                    search={search}
+                    onChangeSearch={setSearch}
+                    selectedCountryCode={selectedTarget?.countryCode ?? null}
+                    onSelectCountry={handleSelectCountry}
+                    compactHeight={compactListWithDrawer}
+                  />
+                </div>
               </div>
-            </div>
-          ) : panelView === 'reality' ? (
+            );
+          })() : panelView === 'reality' ? (
             <RealityPanel
               refRecord={refRecord}
               pairRecord={realityPairRecord}

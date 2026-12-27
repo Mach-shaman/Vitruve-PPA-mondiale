@@ -11,7 +11,12 @@ import {
 const CURRENT_YEAR = Math.max(2026, new Date().getFullYear());
 const WB_LATEST_ANNUAL = Math.min(2025, CURRENT_YEAR);
 
-const WB_BASE = import.meta.env.DEV ? '/api/wb' : 'https://api.worldbank.org';
+const USE_LOCAL_WB_PROXY =
+  import.meta.env.DEV ||
+  (typeof globalThis.location !== 'undefined' &&
+    (globalThis.location.hostname === '127.0.0.1' || globalThis.location.hostname === 'localhost'));
+
+const WB_BASE = USE_LOCAL_WB_PROXY ? '/api/wb' : 'https://api.worldbank.org';
 
 // Scoped list of 48 key economies so World Bank v2 responds fast with HTTP 200 (never 500 on giant `all` payloads)
 const WB_KEY_COUNTRIES = [

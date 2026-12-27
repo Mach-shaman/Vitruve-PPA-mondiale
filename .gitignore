@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-ssr/
+release/
 
 # Environment & secrets (never commit API keys or tokens)
 .env

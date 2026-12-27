@@ -25,7 +25,12 @@ function getRollingFaStartPeriod(): string {
 const IMF_FA_SDR_URL =
   `https://api.imf.org/external/sdmx/2.1/data/FA/.F12HFA_XDR+IMFNCA_XDR+F12HFA_POAL_PT.M?startPeriod=${getRollingFaStartPeriod()}`;
 
-const WB_BASE = import.meta.env.DEV ? '/api/wb' : 'https://api.worldbank.org';
+const USE_LOCAL_WB_PROXY =
+  import.meta.env.DEV ||
+  (typeof globalThis.location !== 'undefined' &&
+    (globalThis.location.hostname === '127.0.0.1' || globalThis.location.hostname === 'localhost'));
+
+const WB_BASE = USE_LOCAL_WB_PROXY ? '/api/wb' : 'https://api.worldbank.org';
 
 const WB_CPI_YOY_URL =
   `${WB_BASE}/v2/country/all/indicator/FP.CPI.TOTL.ZG?format=json&mrv=2&per_page=900`;

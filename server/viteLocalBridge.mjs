@@ -197,9 +197,8 @@ function normalizeEndpointBase(rawUrl) {
   return url;
 }
 
-export function vitruveLocalBridgePlugin() {
-  const attachMiddleware = (middlewares) => {
-    middlewares.use(async (req, res, next) => {
+export function createVitruveLocalMiddleware() {
+  return async (req, res, next) => {
       const urlStr = req.url ?? '/';
       if (!urlStr.startsWith('/api/local/') && !urlStr.startsWith('/api/v1/')) {
         return next();
@@ -692,16 +691,18 @@ export function vitruveLocalBridgePlugin() {
           error: err instanceof Error ? err.message : String(err),
         });
       }
-    });
-  };
+    };
+}
 
+export function vitruveLocalBridgePlugin() {
+  const middleware = createVitruveLocalMiddleware();
   return {
     name: 'vitruve-local-bridge',
     configureServer(server) {
-      attachMiddleware(server.middlewares);
+      server.middlewares.use(middleware);
     },
     configurePreviewServer(server) {
-      attachMiddleware(server.middlewares);
+      server.middlewares.use(middleware);
     },
   };
 }

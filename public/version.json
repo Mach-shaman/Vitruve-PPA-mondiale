@@ -1,11 +1,20 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "releasedAt": "2026-12-27",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.6.0",
+      "date": "2026-12-27",
+      "highlights": [
+        "Application bureau autonome multiplateforme (Windows .exe installeur + portable, macOS .dmg Apple Silicon & Intel, Linux .AppImage & .deb) avec serveur local & proxy embarqués",
+        "Fiche pays intelligente : suppression automatique de la zone vide sur liste filtrée, hauteur par défaut étendue à 60 % et bouton Agrandir/Réduire plein panneau",
+        "Pipeline CI GitHub Actions automatique compilant et attachant les installeurs Windows, macOS et Linux à chaque release"
+      ]
+    },
     {
       "version": "1.5.3",
       "date": "2026-12-27",

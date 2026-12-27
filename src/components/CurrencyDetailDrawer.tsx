@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Activity, ArrowRight, Coins, ExternalLink, HelpCircle, Landmark, Scale, Shield, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Activity, ArrowRight, Coins, ExternalLink, HelpCircle, Landmark, Maximize2, Minimize2, Scale, Shield, TrendingDown, TrendingUp, X } from 'lucide-react';
 import type {
   CatalogScope,
   CountryCbdcInfo,
@@ -38,6 +38,8 @@ interface CurrencyDetailDrawerProps {
   mood: MoodDescriptor;
   budget: number;
   onChangeBudget: (val: number) => void;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
   onClose: () => void;
 }
 
@@ -53,6 +55,8 @@ export function CurrencyDetailDrawer({
   mood,
   budget,
   onChangeBudget,
+  expanded = false,
+  onToggleExpand,
   onClose,
 }: CurrencyDetailDrawerProps) {
   const [sdrHelpOpen, setSdrHelpOpen] = useState(false);
@@ -154,14 +158,29 @@ export function CurrencyDetailDrawer({
             <span className="text-xs text-[#9AA5B4]">de pouvoir de vie comparé</span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Fermer la fiche comparative"
-          className="pressable flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onToggleExpand && (
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-label={expanded ? 'Réduire la fiche pays' : 'Agrandir la fiche pays'}
+              aria-pressed={expanded}
+              data-tooltip={expanded ? 'Réduire et réafficher la liste' : 'Agrandir la fiche en plein panneau'}
+              className="pressable hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6] lg:flex"
+            >
+              {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer la fiche comparative"
+            data-tooltip="Fermer la fiche"
+            className="pressable flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Concrete living standard simulator */}

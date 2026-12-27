@@ -43,6 +43,7 @@ interface RankingPanelProps {
   onChangeSearch: (q: string) => void;
   selectedCountryCode: string | null;
   onSelectCountry: (countryCode: string) => void;
+  compactHeight?: boolean;
 }
 
 const FILTER_OPTIONS: Array<{ id: RankingFilter; label: string }> = [
@@ -94,6 +95,7 @@ export function RankingPanel({
   onChangeSearch,
   selectedCountryCode,
   onSelectCountry,
+  compactHeight = false,
 }: RankingPanelProps) {
   const [taxHelpOpen, setTaxHelpOpen] = useState(false);
   const [ppaHelpOpen, setPpaHelpOpen] = useState(false);
@@ -105,7 +107,7 @@ export function RankingPanel({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={compactHeight ? 'flex shrink-0 flex-col' : 'flex min-h-0 flex-1 flex-col'}>
       {/* Ranking Header & Summary Strip */}
       <div className="border-b border-white/10 px-4 pb-3.5 pt-4">
         <div className="flex items-baseline justify-between gap-2">
@@ -363,7 +365,13 @@ export function RankingPanel({
       </div>
 
       {/* Scrollable Ranking List */}
-      <div className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none">
+      <div
+        className={
+          compactHeight
+            ? 'overflow-y-auto px-3 py-2'
+            : 'max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none'
+        }
+      >
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
             <p className="text-sm font-medium text-[#F3EFE6]">Aucune devise dans ce palier</p>

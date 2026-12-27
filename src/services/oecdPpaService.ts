@@ -22,7 +22,12 @@ const OECD_MONTHLY_CPL_URL =
 const OECD_ANNUAL_TABLE4_URL =
   'https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NAMAIN10@DF_TABLE4,2.0/A..S1.S1.PPP_P31S14+PPP_B1GQ+EXC_A......N.T001?startPeriod=2021&format=csvfilewithlabels';
 
-const WB_BASE = import.meta.env.DEV ? '/api/wb' : 'https://api.worldbank.org';
+const USE_LOCAL_WB_PROXY =
+  import.meta.env.DEV ||
+  (typeof globalThis.location !== 'undefined' &&
+    (globalThis.location.hostname === '127.0.0.1' || globalThis.location.hostname === 'localhost'));
+
+const WB_BASE = USE_LOCAL_WB_PROXY ? '/api/wb' : 'https://api.worldbank.org';
 
 const WB_PPP_URL =
   `${WB_BASE}/v2/country/all/indicator/PA.NUS.PRVT.PP?format=json&date=2021:${CURRENT_YEAR}&per_page=2500`;

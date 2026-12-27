@@ -14,6 +14,7 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type {
   CatalogScope,
@@ -36,7 +37,9 @@ interface TopCommandBarProps {
   refCountryCode: string;
   onChangeRefCountry: (countryCode: string) => void;
   refAmountText: string;
+  refAmountError?: string | null;
   onChangeRefAmountText: (text: string) => void;
+  onBlurRefAmount?: () => void;
   refMacro?: CountryMacroData;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -67,7 +70,9 @@ export function TopCommandBar({
   refCountryCode,
   onChangeRefCountry,
   refAmountText,
+  refAmountError,
   onChangeRefAmountText,
+  onBlurRefAmount,
   refMacro,
   theme,
   onToggleTheme,
@@ -143,20 +148,20 @@ export function TopCommandBar({
   }, [regimeOpen]);
 
   return (
-    <header className="relative z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#D4AF5F]/15 bg-[#0A0D12]/90 px-4 py-3 backdrop-blur-md lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
+    <header className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[#D4AF5F]/15 bg-[#0A0D12]/90 px-3 py-2 backdrop-blur-md sm:gap-2.5 sm:px-4 sm:py-2.5 lg:min-h-16 lg:flex-nowrap lg:px-5 lg:py-2 xl:h-16 xl:px-6 xl:py-0">
       {/* Brand identity */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
         <div
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D4AF5F]/35 bg-[#11161F]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D4AF5F]/35 bg-[#11161F] text-[#F3EFE6] sm:h-9 sm:w-9"
           aria-hidden="true"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="9.5" stroke="#D4AF5F" strokeWidth="1.2" opacity="0.85" />
             <rect x="4.5" y="4.5" width="15" height="15" stroke="#D4AF5F" strokeWidth="1" opacity="0.45" />
-            <circle cx="12" cy="7.5" r="1.4" fill="#F3EFE6" />
+            <circle cx="12" cy="7.5" r="1.4" fill="currentColor" />
             <path
               d="M6.2 10.2L12 11.4L17.8 10.2M12 11.4V15.4M12 15.4L8.6 19.2M12 15.4L15.4 19.2"
-              stroke="#F3EFE6"
+              stroke="currentColor"
               strokeWidth="1.3"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -164,37 +169,37 @@ export function TopCommandBar({
           </svg>
         </div>
         <div className="leading-tight">
-          <div className="flex items-baseline gap-2">
-            <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-[#F3EFE6]">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+            <h1 className="font-[family-name:var(--font-display)] text-xl font-semibold leading-none tracking-tight text-[#F3EFE6] sm:text-2xl">
               Vitruve
             </h1>
-            <span className="font-mono text-xs text-[#D4AF5F]">PPA</span>
+            <span className="font-mono text-[11px] text-[#D4AF5F] sm:text-xs">PPA</span>
           </div>
-          <p className="hidden text-xs text-[#9AA5B4] sm:block">
+          <p className="hidden whitespace-nowrap text-[11px] text-[#9AA5B4] 2xl:block">
             Observatoire du pouvoir d&apos;achat monétaire
           </p>
         </div>
       </div>
 
-      {/* Reference currency selector + Reference amount input */}
-      <div className="order-3 flex w-full flex-wrap items-center gap-2 sm:order-2 sm:w-auto sm:flex-nowrap">
-        <div className="relative flex-1 sm:flex-none" ref={dropdownRef}>
+      {/* Reference currency selector + Reference amount input + Live Regime */}
+      <div className="order-3 flex w-full min-w-0 items-center gap-1.5 sm:gap-2 lg:order-2 lg:w-auto lg:flex-1 lg:justify-center">
+        <div className="relative min-w-0 flex-1 lg:flex-initial" ref={dropdownRef}>
           <button
             type="button"
             onClick={() => setDropdownOpen((prev) => !prev)}
             aria-haspopup="listbox"
             aria-expanded={dropdownOpen}
-            className="pressable flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-[#D4AF5F]/30 bg-[#11161F] px-3 py-1.5 text-left hover:border-[#D4AF5F]/60 hover:bg-[#171E2A] sm:min-w-[260px]"
+            className="pressable flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#D4AF5F]/30 bg-[#11161F] px-2.5 py-1 text-left hover:border-[#D4AF5F]/60 hover:bg-[#171E2A] sm:h-[42px] sm:px-3 lg:w-[235px] xl:w-[295px]"
           >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-7 min-w-[2.75rem] items-center justify-center rounded-md border border-[#D4AF5F]/25 bg-[#D4AF5F]/10 px-1.5 font-mono text-xs font-semibold text-[#D4AF5F]">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-6 min-w-[2.4rem] shrink-0 items-center justify-center rounded-md border border-[#D4AF5F]/25 bg-[#D4AF5F]/10 px-1.5 font-mono text-[11px] font-semibold text-[#D4AF5F] sm:h-7 sm:min-w-[2.65rem] sm:text-xs">
               {refRecord ? getDisplayCode(refRecord, catalogScope) : refCountryCode}
             </span>
-            <div className="leading-tight">
-              <div className="text-[11px] text-[#9AA5B4]">
+            <div className="min-w-0 leading-tight">
+              <div className="hidden text-[10px] text-[#9AA5B4] sm:block">
                 {catalogScope === 'countries' ? 'Pays de référence' : 'Monnaie de référence'}
               </div>
-              <div className="text-sm font-medium text-[#F3EFE6]">
+              <div className="truncate text-xs font-medium text-[#F3EFE6] sm:text-sm">
                 {refRecord
                   ? catalogScope === 'countries'
                     ? `${refRecord.countryNameFr} (${refRecord.currencyCode})`
@@ -203,14 +208,14 @@ export function TopCommandBar({
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {refRecord && (
-              <span className="hidden rounded-md bg-[#0A0D12] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#9AA5B4] md:inline-block">
+              <span className="hidden rounded-md bg-[#0A0D12] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-[#9AA5B4] xl:inline-block">
                 CPL {refRecord.liveCplUsd.toFixed(0)}
               </span>
             )}
             <ChevronDown
-              className={`h-4 w-4 text-[#D4AF5F] transition-transform duration-200 ${
+              className={`h-3.5 w-3.5 shrink-0 text-[#D4AF5F] transition-transform duration-200 sm:h-4 sm:w-4 ${
                 dropdownOpen ? 'rotate-180' : ''
               }`}
             />
@@ -225,7 +230,7 @@ export function TopCommandBar({
               exit={{ opacity: 0, scale: 0.96, y: -4 }}
               transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
               style={{ transformOrigin: 'top center' }}
-              className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-[#D4AF5F]/25 bg-[#11161F] shadow-2xl shadow-black/70 sm:min-w-[340px]"
+              className="absolute left-0 top-[calc(100%+8px)] z-50 w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-xl border border-[#D4AF5F]/25 bg-[#11161F] shadow-2xl shadow-black/70"
               role="listbox"
               aria-label="Choisir la monnaie de référence"
             >
@@ -238,8 +243,21 @@ export function TopCommandBar({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Rechercher EUR, Vietnam, Portugal, JPY…"
-                    className="w-full rounded-lg border border-white/10 bg-[#0A0D12] py-1.5 pl-8 pr-3 text-sm text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#D4AF5F]/60 focus:outline-none"
+                    className="w-full rounded-lg border border-white/10 bg-[#0A0D12] py-1.5 pl-8 pr-7 text-sm text-[#F3EFE6] placeholder:text-[#9AA5B4]/80 focus:border-[#D4AF5F]/60 focus:outline-none"
                   />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery('');
+                        searchInputRef.current?.focus();
+                      }}
+                      aria-label="Effacer la recherche de devise"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[#9AA5B4] hover:text-[#F3EFE6]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="max-h-72 overflow-y-auto p-1.5">
@@ -299,20 +317,44 @@ export function TopCommandBar({
         </div>
 
         {/* Reference Amount Input */}
-        <label className="flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-[#D4AF5F]/30 bg-[#11161F] px-2.5 focus-within:border-[#D4AF5F]/70">
-          <span className="text-[11px] text-[#9AA5B4]">Montant</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={refAmountText}
-            onChange={(e) => onChangeRefAmountText(e.target.value)}
-            aria-label="Montant dans la monnaie de référence"
-            className="w-16 bg-transparent text-right font-mono text-sm font-semibold tabular-nums text-[#F3EFE6] focus:outline-none focus-visible:outline-none"
-          />
-          <span className="font-mono text-xs font-semibold text-[#D4AF5F]">
-            {refRecord?.symbol ?? refCountryCode}
-          </span>
-        </label>
+        <div className="relative shrink-0">
+          <label
+            className={`flex h-10 items-center gap-1 rounded-xl border bg-[#11161F] px-2 sm:h-[42px] sm:gap-1.5 sm:px-2.5 ${
+              refAmountError
+                ? 'border-[#E5534B]/80 ring-1 ring-[#E5534B]/40'
+                : 'border-[#D4AF5F]/30 focus-within:border-[#D4AF5F]/70'
+            }`}
+          >
+            <span className="hidden text-[11px] text-[#9AA5B4] sm:inline">Montant</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={refAmountText}
+              onChange={(e) => onChangeRefAmountText(e.target.value)}
+              onBlur={onBlurRefAmount}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  onBlurRefAmount?.();
+                  e.currentTarget.blur();
+                }
+              }}
+              aria-label="Montant dans la monnaie de référence"
+              aria-invalid={Boolean(refAmountError)}
+              className="w-12 bg-transparent text-right font-mono text-xs font-semibold tabular-nums text-[#F3EFE6] focus:outline-none sm:w-16 sm:text-sm"
+            />
+            <span className="font-mono text-xs font-semibold text-[#D4AF5F]">
+              {refRecord?.symbol ?? refCountryCode}
+            </span>
+          </label>
+          {refAmountError && (
+            <span
+              role="alert"
+              className="absolute left-0 top-[calc(100%+4px)] z-50 whitespace-nowrap rounded-md border border-[#E5534B]/50 bg-[#0A0D12] px-2 py-0.5 text-[10px] font-medium text-[#F27972] shadow-lg"
+            >
+              {refAmountError}
+            </span>
+          )}
+        </div>
 
         {/* Live Economic Regime Badge (Normal / Inflation / Hyperinflation / Déflation / Stagflation / Récession) */}
         <div className="relative shrink-0" ref={regimeRef}>
@@ -321,8 +363,8 @@ export function TopCommandBar({
             onClick={() => setRegimeOpen((prev) => !prev)}
             aria-expanded={regimeOpen}
             aria-haspopup="dialog"
-            title={`Régime économique en direct (${refRecord?.countryNameFr ?? ''}) — Cliquer pour les détails`}
-            className={`pressable flex h-[42px] cursor-pointer items-center gap-2 rounded-xl border px-2.5 text-left transition-colors ${refRegime.pillClass}`}
+            data-tooltip={`Régime économique en direct (${refRecord?.countryNameFr ?? ''}) — Cliquer pour les détails`}
+            className={`pressable flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-2 text-left transition-colors sm:h-[42px] sm:gap-2 sm:px-2.5 ${refRegime.pillClass}`}
           >
             <span
               className="h-2 w-2 shrink-0 rounded-full"
@@ -332,11 +374,11 @@ export function TopCommandBar({
               }}
             />
             <div className="leading-tight">
-              <div className="text-[10px] opacity-80">Régime</div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
+              <div className="hidden text-[10px] opacity-80 sm:block">Régime</div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap sm:gap-1.5 sm:text-xs">
                 <span>{refRegime.labelFr}</span>
                 {refMacro?.inflationYoYPct !== null && refMacro?.inflationYoYPct !== undefined && (
-                  <span className="font-mono text-[10.5px] tabular-nums opacity-85">
+                  <span className="hidden font-mono text-[10.5px] tabular-nums opacity-85 sm:inline">
                     {formatMacroPct(refMacro.inflationYoYPct)}
                   </span>
                 )}
@@ -356,10 +398,10 @@ export function TopCommandBar({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: -4 }}
                 transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                style={{ transformOrigin: 'top left' }}
+                style={{ transformOrigin: 'top right' }}
                 role="dialog"
                 aria-label={`Détail du régime économique pour ${refRecord?.countryNameFr ?? ''}`}
-                className="absolute right-0 top-[calc(100%+8px)] z-50 max-h-[82vh] w-[356px] overflow-y-auto rounded-xl border border-[#D4AF5F]/25 bg-[#11161F] p-3.5 shadow-2xl shadow-black/70 sm:left-0 sm:right-auto"
+                className="absolute right-0 top-[calc(100%+8px)] z-50 max-h-[80vh] w-[min(356px,calc(100vw-24px))] overflow-y-auto rounded-xl border border-[#D4AF5F]/25 bg-[#11161F] p-3.5 shadow-2xl shadow-black/70 lg:left-0 lg:right-auto"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
@@ -449,7 +491,7 @@ export function TopCommandBar({
                               <button
                                 type="button"
                                 onClick={() => setSdrHelpOpen((prev) => !prev)}
-                                title="C'est quoi les DTS ?"
+                                data-tooltip="C'est quoi les DTS ?"
                                 aria-label="Explication des DTS (Droits de Tirage Spéciaux)"
                                 className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white/15 text-[9px] text-[#9AA5B4] hover:border-[#D4AF5F]/50 hover:text-[#D4AF5F]"
                               >
@@ -601,66 +643,67 @@ export function TopCommandBar({
       </div>
 
       {/* Header actions */}
-      <div className="order-2 flex items-center gap-2 sm:order-3">
+      <div className="order-2 flex shrink-0 items-center gap-1.5 lg:order-3">
         <button
           type="button"
           onClick={onRefresh}
           disabled={isLoading}
-          title="Actualiser les données OCDE et les taux de change"
+          data-tooltip="Actualiser les données OCDE et les taux de change"
           aria-label="Actualiser les données OCDE"
-          className="pressable flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2.5 text-xs font-medium text-[#F3EFE6] hover:border-[#D4AF5F]/45 hover:bg-[#171E2A] disabled:opacity-50"
+          className="pressable flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2 text-xs font-medium text-[#F3EFE6] hover:border-[#D4AF5F]/45 hover:bg-[#171E2A] disabled:opacity-50 sm:h-9 sm:px-2.5"
         >
           <RefreshCw className={`h-3.5 w-3.5 text-[#D4AF5F] ${isLoading ? 'animate-spin' : ''}`} />
-          <span className="hidden md:inline">{isLoading ? 'Sync…' : 'Actualiser'}</span>
+          <span className="hidden 2xl:inline">{isLoading ? 'Sync…' : 'Actualiser'}</span>
         </button>
 
         <button
           type="button"
           onClick={onToggleTheme}
-          title={theme === 'dark' ? 'Passer en mode Jour (ivoire)' : 'Passer en mode Nuit (obsidienne)'}
+          data-tooltip={theme === 'dark' ? 'Passer en mode Jour (ivoire)' : 'Passer en mode Nuit (obsidienne)'}
           aria-label={theme === 'dark' ? 'Activer le mode Jour' : 'Activer le mode Nuit'}
-          className="pressable flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2.5 text-xs font-medium text-[#F3EFE6] hover:border-[#D4AF5F]/45 hover:bg-[#171E2A]"
+          className="pressable flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2 text-xs font-medium text-[#F3EFE6] hover:border-[#D4AF5F]/45 hover:bg-[#171E2A] sm:h-9 sm:px-2.5"
         >
           {theme === 'dark' ? (
             <Sun className="h-3.5 w-3.5 text-[#D4AF5F]" />
           ) : (
             <Moon className="h-3.5 w-3.5 text-[#D4AF5F]" />
           )}
-          <span className="hidden sm:inline">{theme === 'dark' ? 'Jour' : 'Nuit'}</span>
+          <span className="hidden xl:inline">{theme === 'dark' ? 'Jour' : 'Nuit'}</span>
         </button>
 
         <button
           type="button"
           onClick={onToggleMute}
-          title={isMuted ? 'Activer les effets sonores' : 'Couper les effets sonores'}
+          data-tooltip={isMuted ? 'Activer les effets sonores' : 'Couper les effets sonores'}
           aria-label={isMuted ? 'Activer les effets sonores' : 'Couper les effets sonores'}
-          className={`pressable flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
+          className={`pressable flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-xs font-medium sm:h-9 sm:px-2.5 ${
             isMuted
               ? 'border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
               : 'border-[#D4AF5F]/40 bg-[#D4AF5F]/12 text-[#D4AF5F] hover:bg-[#D4AF5F]/20'
           }`}
         >
           {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-          <span className="hidden sm:inline">{isMuted ? 'Muet' : 'Son'}</span>
+          <span className="hidden xl:inline">{isMuted ? 'Muet' : 'Son'}</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenConnect}
-          title={
+          data-tooltip={
             hasUpdateAvailable
               ? 'Nouvelle mise à jour disponible · Connecteurs IA, MCP et Mises à jour'
               : 'Connecteurs IA, MCP, CLI, Obsidian et Mises à jour'
           }
+          data-tooltip-tone={hasUpdateAvailable ? 'green' : undefined}
           aria-label="Ouvrir Connecteurs IA, MCP et Mises à jour"
-          className={`pressable relative flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
+          className={`pressable relative flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-xs font-medium sm:h-9 sm:px-2.5 ${
             hasUpdateAvailable
               ? 'border-[#2EC486]/55 bg-[#2EC486]/14 text-[#2EC486] hover:bg-[#2EC486]/22'
               : 'border-[#D4AF5F]/35 bg-[#D4AF5F]/10 text-[#D4AF5F] hover:border-[#D4AF5F]/60 hover:bg-[#D4AF5F]/18'
           }`}
         >
           <Plug className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">
+          <span className={hasUpdateAvailable ? 'hidden xl:inline' : 'hidden 2xl:inline'}>
             {hasUpdateAvailable ? 'MàJ dispo' : 'Connecter & MàJ'}
           </span>
           {hasUpdateAvailable && (
@@ -677,12 +720,12 @@ export function TopCommandBar({
         <button
           type="button"
           onClick={onOpenMethod}
-          title="Méthode de calcul PPA OCDE"
+          data-tooltip="Méthode de calcul PPA OCDE"
           aria-label="Ouvrir la méthode de calcul PPA OCDE"
-          className="pressable flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2.5 text-xs font-medium text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]"
+          className="pressable flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2 text-xs font-medium text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6] sm:h-9 sm:px-2.5"
         >
           <BookOpen className="h-3.5 w-3.5 text-[#D4AF5F]" />
-          <span className="hidden sm:inline">Méthode</span>
+          <span className="hidden xl:inline">Méthode</span>
         </button>
       </div>
     </header>

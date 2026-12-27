@@ -1,11 +1,20 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.5.0",
-  "releasedAt": "2026-12-26",
+  "version": "1.5.1",
+  "releasedAt": "2026-12-27",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.5.1",
+      "date": "2026-12-27",
+      "highlights": [
+        "Ajout complet de Taïwan (TWD · 201 pays) : PPA FMI/Live, régime macro, fiscalité expatrié, MNBC, CRS/FATCA et coordonnées globe 3D",
+        "Onglet Réalité : vrais taux de change historiques (1999→2026) pour chaque pays, comparaison par paire de devises (recherche rapide + courbe triple) et duel direct",
+        "Polish UX/UI complet : infobulles compactes portalisées sur toute l'app, contrastes WCAG AA Nuit/Jour, onglets unifiés Or Vitruvien, accessibilité clavier/ARIA et responsive laptop/tablette/mobile"
+      ]
+    },
     {
       "version": "1.5.0",
       "date": "2026-12-26",

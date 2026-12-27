@@ -125,7 +125,7 @@ export interface CountryCbdcInfo {
   summaryFr: string;
 }
 
-export type RealityHolding = 'fiat' | 'gold';
+export type RealityHolding = 'fiat' | 'gold' | 'pair';
 
 export type RealityPeriod = 1999 | 2002 | 2010 | 2020;
 

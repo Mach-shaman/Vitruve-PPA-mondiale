@@ -86,6 +86,7 @@ export const CURRENCY_CATALOG: readonly CurrencyCatalogEntry[] = [
   { currencyCode: "EUR", countryCode: "MLT", alpha2: "MT", currencyNameFr: "Euro (Malte)", countryNameFr: "Malte", symbol: "€", region: "Europe", oecdMember: false, dataSource: "oecd", isPrimaryCurrencyRep: false },
   { currencyCode: "EUR", countryCode: "BGR", alpha2: "BG", currencyNameFr: "Euro (Bulgarie)", countryNameFr: "Bulgarie", symbol: "€", region: "Europe", oecdMember: false, dataSource: "oecd", isPrimaryCurrencyRep: false },
   { currencyCode: "VND", countryCode: "VNM", alpha2: "VN", currencyNameFr: "Dông vietnamien", countryNameFr: "Vietnam", symbol: "₫", region: "Asie-Pacifique", oecdMember: false, dataSource: "worldbank", isPrimaryCurrencyRep: true },
+  { currencyCode: "TWD", countryCode: "TWN", alpha2: "TW", currencyNameFr: "Nouveau dollar taïwanais", countryNameFr: "Taïwan", symbol: "NT$", region: "Asie-Pacifique", oecdMember: false, dataSource: "worldbank", isPrimaryCurrencyRep: true },
   { currencyCode: "THB", countryCode: "THA", alpha2: "TH", currencyNameFr: "Baht thaïlandais", countryNameFr: "Thaïlande", symbol: "฿", region: "Asie-Pacifique", oecdMember: false, dataSource: "worldbank", isPrimaryCurrencyRep: true },
   { currencyCode: "MYR", countryCode: "MYS", alpha2: "MY", currencyNameFr: "Ringgit malais", countryNameFr: "Malaisie", symbol: "RM", region: "Asie-Pacifique", oecdMember: false, dataSource: "worldbank", isPrimaryCurrencyRep: true },
   { currencyCode: "PHP", countryCode: "PHL", alpha2: "PH", currencyNameFr: "Peso philippin", countryNameFr: "Philippines", symbol: "₱", region: "Asie-Pacifique", oecdMember: false, dataSource: "worldbank", isPrimaryCurrencyRep: true },
@@ -445,6 +446,7 @@ const SNAPSHOT_SEEDS: readonly SnapshotSeed[] = [
   { countryCode: 'TTO', oecdMonthlyCplUsd: null, liveFxPerUsd: 6.7671, liveCplUsd: 56.76, history: [['2021', 4.0619, 6.7585], ['2022', 3.9802, 6.7541], ['2023', 3.9998, 6.7503], ['2024', 3.9057, 6.7501], ['2025', 3.8409, 6.7488]] },
   { countryCode: 'TKM', oecdMonthlyCplUsd: null, liveFxPerUsd: 3.4997, liveCplUsd: 44.92, history: [['2021', 1.5722, 3.4997]] },
   { countryCode: 'TUV', oecdMonthlyCplUsd: null, liveFxPerUsd: 1.5345, liveCplUsd: 84.36, history: [['2021', 1.2944, 1.3312]] },
+  { countryCode: 'TWN', oecdMonthlyCplUsd: null, liveFxPerUsd: 33.0343, liveCplUsd: 41.34, history: [['2021', 14.3962, 28.0235], ['2022', 13.7149, 29.8063], ['2023', 13.5231, 31.1576], ['2024', 13.6609, 32.1113], ['2025', 13.6551, 31.1923]] },
   { countryCode: 'VUT', oecdMonthlyCplUsd: null, liveFxPerUsd: 122.7606, liveCplUsd: 99.57, history: [['2021', 120.3516, 109.4483], ['2022', 118.8768, 115.3539], ['2023', 126.9447, 119.1125], ['2024', 124.7177, 119.165], ['2025', 122.2382, 120.325]] },
 ];
 

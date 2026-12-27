@@ -4,7 +4,7 @@ import { CBDC_BY_COUNTRY } from '../data/cbdcData';
 import { parseCsv } from './oecdPpaService';
 
 const CURRENT_YEAR = Math.max(2026, new Date().getFullYear());
-const CACHE_KEY = 'vitruve_live_tax_cbdc_v1';
+const CACHE_KEY = 'vitruve_live_tax_cbdc_v2';
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const TIMEOUT_MS = 12_000;
 

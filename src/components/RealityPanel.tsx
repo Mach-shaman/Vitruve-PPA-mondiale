@@ -1,22 +1,37 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Coins, Eye, HelpCircle, Scale, Wallet } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Coins,
+  Eye,
+  HelpCircle,
+  Scale,
+  Search,
+  Wallet,
+  X,
+} from 'lucide-react';
 import type {
   CurrencyPpaRecord,
   RealityHolding,
   RealityPeriod,
 } from '../types/ppa';
 import type { RealitySnapshot } from '../utils/realityCalculator';
-import { formatSignedPct } from '../utils/ppaCalculations';
+import { formatSignedPct, matchesCountryQuery } from '../utils/ppaCalculations';
 
 interface RealityPanelProps {
   refRecord: CurrencyPpaRecord;
+  pairRecord: CurrencyPpaRecord | null;
+  availableRecords: CurrencyPpaRecord[];
+  onChangePairCountry: (countryCode: string) => void;
   refAmount: number;
   holding: RealityHolding;
   onChangeHolding: (h: RealityHolding) => void;
   period: RealityPeriod;
   onChangePeriod: (p: RealityPeriod) => void;
   snapshot: RealitySnapshot;
+  fxHistoryLive: boolean;
 }
 
 const PERIOD_OPTIONS: Array<{ id: RealityPeriod; label: string }> = [
@@ -26,6 +41,8 @@ const PERIOD_OPTIONS: Array<{ id: RealityPeriod; label: string }> = [
   { id: 2020, label: '2020' },
 ];
 
+const QUICK_PAIR_COUNTRIES = ['CHE', 'USA', 'JPN', 'GBR', 'CAD', 'CHN', 'TRY'];
+
 function formatMoney(val: number, symbol: string): string {
   if (!Number.isFinite(val)) return `— ${symbol}`;
   if (Math.abs(val) >= 1_000_000) {
@@ -34,38 +51,115 @@ function formatMoney(val: number, symbol: string): string {
   return `${Math.round(val).toLocaleString('fr-FR')} ${symbol}`;
 }
 
+function formatCrossRate(rate: number): string {
+  if (!Number.isFinite(rate) || rate <= 0) return '—';
+  if (rate >= 100) return Math.round(rate).toLocaleString('fr-FR');
+  if (rate >= 10) return rate.toFixed(1).replace('.', ',');
+  return rate.toFixed(3).replace('.', ',');
+}
+
 export function RealityPanel({
   refRecord,
+  pairRecord,
+  availableRecords,
+  onChangePairCountry,
   refAmount,
   holding,
   onChangeHolding,
   period,
   onChangePeriod,
   snapshot,
+  fxHistoryLive,
 }: RealityPanelProps) {
   const [ipcHelpOpen, setIpcHelpOpen] = useState(false);
-  const isGold = holding === 'gold';
+  const [pairMenuOpen, setPairMenuOpen] = useState(false);
+  const [pairQuery, setPairQuery] = useState('');
+  const pairDropdownRef = useRef<HTMLDivElement>(null);
+  const pairSearchInputRef = useRef<HTMLInputElement>(null);
+
+  const effectivePair = snapshot.pairRecord ?? pairRecord;
+  const activeHolding: RealityHolding =
+    holding === 'pair' && !effectivePair ? 'fiat' : holding;
+  const isGold = activeHolding === 'gold';
+  const isPair = activeHolding === 'pair';
 
   const primaryTrueValue = isGold
     ? snapshot.goldTrueValueGeneral
-    : snapshot.fiatTrueValueGeneral;
+    : isPair
+      ? snapshot.pairTrueValueGeneral
+      : snapshot.fiatTrueValueGeneral;
   const primaryChangePct = isGold
     ? snapshot.goldPowerChangeGeneralPct
-    : snapshot.fiatPowerChangeGeneralPct;
+    : isPair
+      ? snapshot.pairPowerChangeGeneralPct
+      : snapshot.fiatPowerChangeGeneralPct;
   const officialTrueValue = isGold
     ? snapshot.goldTrueValueCpi
-    : snapshot.fiatTrueValueCpi;
+    : isPair
+      ? snapshot.pairTrueValueCpi
+      : snapshot.fiatTrueValueCpi;
   const officialChangePct = isGold
     ? snapshot.goldPowerChangeCpiPct
-    : snapshot.fiatPowerChangeCpiPct;
+    : isPair
+      ? snapshot.pairPowerChangeCpiPct
+      : snapshot.fiatPowerChangeCpiPct;
 
-  // Dual curve: Fiat vs Gold true purchasing power (base 100)
+  const selectablePairs = useMemo(
+    () =>
+      availableRecords
+        .filter((r) => r.countryCode !== refRecord.countryCode)
+        .sort((a, b) => a.countryNameFr.localeCompare(b.countryNameFr, 'fr')),
+    [availableRecords, refRecord.countryCode],
+  );
+
+  const filteredPairs = useMemo(() => {
+    if (!pairQuery.trim()) return selectablePairs;
+    return selectablePairs.filter((r) => matchesCountryQuery(r, pairQuery));
+  }, [selectablePairs, pairQuery]);
+
+  useEffect(() => {
+    if (!pairMenuOpen) {
+      setPairQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => pairSearchInputRef.current?.focus(), 40);
+    const handlePointerDown = (event: MouseEvent) => {
+      if (pairDropdownRef.current && !pairDropdownRef.current.contains(event.target as Node)) {
+        setPairMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPairMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [pairMenuOpen]);
+
+  const quickPairRecords = useMemo(() => {
+    const out: CurrencyPpaRecord[] = [];
+    for (const cc of QUICK_PAIR_COUNTRIES) {
+      if (cc === refRecord.countryCode) continue;
+      const found = availableRecords.find((r) => r.countryCode === cc);
+      if (found && found.currencyCode !== refRecord.currencyCode) {
+        out.push(found);
+      }
+      if (out.length >= 4) break;
+    }
+    return out;
+  }, [availableRecords, refRecord.countryCode, refRecord.currencyCode]);
+
+  // Triple curve: Fiat vs Pair Currency vs Gold true purchasing power (base 100)
   const chart = useMemo(() => {
     const pts = snapshot.curve;
     if (pts.length < 2) return null;
 
     const width = 336;
-    const height = 96;
+    const height = 98;
     const padL = 28;
     const padR = 12;
     const padT = 12;
@@ -73,7 +167,13 @@ export function RealityPanel({
     const plotW = width - padL - padR;
     const plotH = height - padT - padB;
 
-    const allVals = pts.flatMap((p) => [p.fiatRealIndex, p.goldRealIndex, 100]);
+    const allVals = pts.flatMap((p) => {
+      const arr = [p.fiatRealIndex, p.goldRealIndex, 100];
+      if (p.pairRealIndex !== null && Number.isFinite(p.pairRealIndex)) {
+        arr.push(p.pairRealIndex);
+      }
+      return arr;
+    });
     const maxV = Math.max(...allVals) * 1.06;
     const minV = 0;
     const span = Math.max(maxV - minV, 50);
@@ -87,6 +187,15 @@ export function RealityPanel({
     const goldPath = pts
       .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(p.goldRealIndex).toFixed(1)}`)
       .join(' ');
+    const hasPairCurve = pts.every((p) => p.pairRealIndex !== null);
+    const pairPath = hasPairCurve
+      ? pts
+          .map(
+            (p, i) =>
+              `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(p.pairRealIndex ?? 100).toFixed(1)}`,
+          )
+          .join(' ')
+      : null;
 
     const baselineY = yOf(100);
     const lastIdx = pts.length - 1;
@@ -99,9 +208,12 @@ export function RealityPanel({
       baselineY,
       fiatPath,
       goldPath,
+      pairPath,
       lastX: xOf(lastIdx),
       lastFiatY: yOf(pts[lastIdx].fiatRealIndex),
       lastGoldY: yOf(pts[lastIdx].goldRealIndex),
+      lastPairY:
+        pts[lastIdx].pairRealIndex !== null ? yOf(pts[lastIdx].pairRealIndex!) : null,
       ticks: [
         { x: xOf(0), label: String(pts[0].year) },
         { x: xOf(midIdx), label: String(pts[midIdx].year) },
@@ -112,7 +224,7 @@ export function RealityPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {/* Header + Holding Switcher ("Je suis en EUR" vs "Je suis en Or") */}
+      {/* Header + 3-Way Holding Switcher ("En EUR" vs "En [Paire]" vs "En Or") */}
       <div className="border-b border-white/10 px-4 pb-3 pt-3">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -125,8 +237,8 @@ export function RealityPanel({
                 type="button"
                 onClick={() => setIpcHelpOpen((prev) => !prev)}
                 aria-expanded={ipcHelpOpen}
-                aria-label="Comprendre IPC officiel et inflation générale"
-                title="Qu'est-ce que l'IPC officiel et l'inflation générale ?"
+                aria-label="Comprendre IPC officiel, inflation générale et paires FX"
+                data-tooltip="Comment est calculée la vraie valeur par pays et par paire de devises ?"
                 className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   ipcHelpOpen
                     ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
@@ -147,9 +259,22 @@ export function RealityPanel({
               </span>
             </p>
           </div>
-          <span className="rounded-md border border-[#D4AF5F]/35 bg-[#D4AF5F]/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D4AF5F]">
-            {snapshot.period}→{snapshot.latestYear}
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className="rounded-md border border-[#D4AF5F]/35 bg-[#D4AF5F]/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D4AF5F]">
+              {snapshot.period}→{snapshot.latestYear}
+            </span>
+            <span
+              data-tooltip={
+                fxHistoryLive
+                  ? 'Taux de change historiques 1999→2026 synchronisés via Banque Mondiale (PA.NUS.FCRF) + cours live.'
+                  : 'Taux de change historiques 1999→2026 intégrés (Banque Mondiale / BCE) + cours live.'
+              }
+              data-tooltip-tone="green"
+              className="cursor-help font-mono text-[9px] text-[#2EC486]/90"
+            >
+              {snapshot.hasExactFxHistory ? 'FX histo exact' : 'FX relais'}
+            </span>
+          </div>
         </div>
 
         <AnimatePresence initial={false}>
@@ -165,53 +290,230 @@ export function RealityPanel({
                 <p>
                   <strong className="font-mono text-[#F3EFE6]">IPC officiel</strong>{' '}
                   <span className="text-[#9AA5B4]">(Indice des Prix à la Consommation)</span> :
-                  l&apos;inflation officielle mesurée par l&apos;État (INSEE / Banque Mondiale) sur un
-                  panier moyen de consommation.
+                  l&apos;inflation officielle mesurée par l&apos;État (INSEE / Banque Mondiale) pour{' '}
+                  <strong>{refRecord.countryNameFr}</strong>.
                 </p>
                 <p>
                   <strong className="font-mono text-[#F27972]">Inflation générale</strong> : indice
                   élargi combinant <strong>40 % IPC officiel</strong> +{' '}
                   <strong>60 % matières premières réelles</strong> (alimentation, énergie, métaux —
-                  FMI) pour refléter la perte réelle face aux ressources essentielles.
+                  FMI) converties au <strong>vrai taux de change historique annuel</strong> de votre
+                  devise (`1999 → {snapshot.latestYear}`).
+                </p>
+                <p>
+                  <strong className="font-mono text-[#8AB8FF]">Paire de devises</strong> : simule ce
+                  que vaut aujourd&apos;hui votre épargne si vous l&apos;aviez convertie en{' '}
+                  <strong>{effectivePair ? `${effectivePair.currencyCode} (${effectivePair.countryNameFr})` : 'une autre devise'}</strong>{' '}
+                  en {snapshot.period}, puis reconvertie et corrigée de l&apos;inflation réelle.
                 </p>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Big Clear 2-Way Holding Toggle: Fiat vs Gold */}
+        {/* Clear 3-Way Holding Toggle: Ref Fiat vs Pair Currency vs Gold */}
         <div
-          className="mt-2.5 grid grid-cols-2 gap-1.5"
+          className="mt-2.5 grid grid-cols-3 gap-1.5"
           role="group"
-          aria-label="Choisir si votre épargne est en monnaie ou en Or"
+          aria-label="Choisir la réserve de valeur : monnaie de référence, autre devise ou Or"
         >
           <button
             type="button"
-            aria-pressed={!isGold}
+            aria-pressed={activeHolding === 'fiat'}
             onClick={() => onChangeHolding('fiat')}
-            className={`pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-              !isGold
+            className={`pressable flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition-colors ${
+              activeHolding === 'fiat'
                 ? 'border-[#E5534B]/70 bg-[#E5534B]/18 text-[#F3EFE6] shadow-sm'
                 : 'border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:border-white/25 hover:text-[#F3EFE6]'
             }`}
           >
-            <Wallet className={`h-3.5 w-3.5 ${!isGold ? 'text-[#F27972]' : 'text-[#9AA5B4]'}`} />
-            <span>Je suis en {refRecord.currencyCode}</span>
+            <Wallet
+              className={`h-3.5 w-3.5 shrink-0 ${
+                activeHolding === 'fiat' ? 'text-[#F27972]' : 'text-[#9AA5B4]'
+              }`}
+            />
+            <span className="truncate">En {refRecord.currencyCode}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={isPair}
+            onClick={() => onChangeHolding('pair')}
+            disabled={!effectivePair}
+            className={`pressable flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+              isPair
+                ? 'border-[#4F8FF7]/75 bg-[#4F8FF7]/20 text-[#F3EFE6] shadow-sm'
+                : 'border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:border-[#4F8FF7]/45 hover:text-[#F3EFE6]'
+            }`}
+          >
+            <ArrowLeftRight
+              className={`h-3.5 w-3.5 shrink-0 ${isPair ? 'text-[#8AB8FF]' : 'text-[#9AA5B4]'}`}
+            />
+            <span className="truncate">
+              En {effectivePair ? effectivePair.currencyCode : 'Paire'}
+            </span>
           </button>
 
           <button
             type="button"
             aria-pressed={isGold}
             onClick={() => onChangeHolding('gold')}
-            className={`pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+            className={`pressable flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition-colors ${
               isGold
                 ? 'border-[#D4AF5F]/80 bg-[#D4AF5F]/20 text-[#F3EFE6] shadow-sm'
                 : 'border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
             }`}
           >
-            <Coins className={`h-3.5 w-3.5 ${isGold ? 'text-[#D4AF5F]' : 'text-[#9AA5B4]'}`} />
-            <span>Je suis en Or (XAU)</span>
+            <Coins
+              className={`h-3.5 w-3.5 shrink-0 ${isGold ? 'text-[#D4AF5F]' : 'text-[#9AA5B4]'}`}
+            />
+            <span className="truncate">En Or</span>
           </button>
+        </div>
+
+        {/* Currency Pair Picker Row with Fast Search Dropdown */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-[#0A0D12]/60 px-2.5 py-1.5">
+          <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+            <ArrowLeftRight className="h-3 w-3 text-[#4F8FF7]" />
+            <span>Paire {refRecord.currencyCode} ↔</span>
+          </span>
+
+          <div ref={pairDropdownRef} className="relative min-w-[140px] flex-1">
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={pairMenuOpen}
+              aria-label="Choisir la devise de comparaison pour la paire"
+              onClick={() => setPairMenuOpen((prev) => !prev)}
+              className={`flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-md border bg-[#11161F] px-2 py-0.5 text-left text-[11px] font-medium text-[#F3EFE6] transition-colors ${
+                pairMenuOpen
+                  ? 'border-[#4F8FF7]/70 ring-1 ring-[#4F8FF7]/30'
+                  : 'border-white/10 hover:border-[#4F8FF7]/50'
+              }`}
+            >
+              <span className="truncate">
+                {effectivePair
+                  ? `${effectivePair.currencyCode} · ${effectivePair.countryNameFr}`
+                  : 'Choisir une devise…'}
+              </span>
+              <ChevronDown
+                className={`h-3 w-3 shrink-0 text-[#9AA5B4] transition-transform ${
+                  pairMenuOpen ? 'rotate-180 text-[#8AB8FF]' : ''
+                }`}
+              />
+            </button>
+
+            <AnimatePresence>
+              {pairMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.14 }}
+                  className="absolute left-0 right-0 top-full z-40 mt-1.5 min-w-[230px] overflow-hidden rounded-xl border border-[#4F8FF7]/35 bg-[#0A0D12] shadow-2xl"
+                >
+                  <div className="flex items-center gap-1.5 border-b border-white/10 bg-[#11161F] px-2.5 py-1.5">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[#8AB8FF]" />
+                    <input
+                      ref={pairSearchInputRef}
+                      type="text"
+                      value={pairQuery}
+                      onChange={(e) => setPairQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && filteredPairs.length > 0) {
+                          e.preventDefault();
+                          onChangePairCountry(filteredPairs[0].countryCode);
+                          setPairMenuOpen(false);
+                        }
+                      }}
+                      placeholder="Rechercher pays ou devise…"
+                      aria-label="Rechercher un pays ou une devise pour la paire"
+                      className="w-full bg-transparent text-[11.5px] text-[#F3EFE6] placeholder-[#9AA5B4]/70 outline-none"
+                    />
+                    {pairQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPairQuery('');
+                          pairSearchInputRef.current?.focus();
+                        }}
+                        aria-label="Effacer la recherche"
+                        className="cursor-pointer rounded p-0.5 text-[#9AA5B4] hover:text-[#F3EFE6]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  <ul
+                    role="listbox"
+                    className="max-h-56 overflow-y-auto py-1"
+                  >
+                    {filteredPairs.length === 0 ? (
+                      <li className="px-3 py-3 text-center text-[11px] text-[#9AA5B4]">
+                        Aucun pays ou devise trouvé
+                      </li>
+                    ) : (
+                      filteredPairs.map((r) => {
+                        const isSelected = effectivePair?.countryCode === r.countryCode;
+                        return (
+                          <li key={r.countryCode} role="option" aria-selected={isSelected}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onChangePairCountry(r.countryCode);
+                                setPairMenuOpen(false);
+                              }}
+                              className={`flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                                isSelected
+                                  ? 'bg-[#4F8FF7]/18 text-[#F3EFE6]'
+                                  : 'text-[#F3EFE6]/90 hover:bg-white/[0.06]'
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="shrink-0 rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8AB8FF]">
+                                  {r.currencyCode}
+                                </span>
+                                <span className="truncate font-medium">{r.countryNameFr}</span>
+                                <span className="hidden truncate text-[10px] text-[#9AA5B4] sm:inline">
+                                  · {r.symbol}
+                                </span>
+                              </div>
+                              {isSelected && (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-[#4F8FF7]" />
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {quickPairRecords.map((qr) => {
+              const selected = effectivePair?.countryCode === qr.countryCode;
+              return (
+                <button
+                  key={qr.countryCode}
+                  type="button"
+                  onClick={() => onChangePairCountry(qr.countryCode)}
+                  data-tooltip={`Comparer ${refRecord.currencyCode} face à ${qr.currencyCode} (${qr.countryNameFr})`}
+                  data-tooltip-tone="blue"
+                  className={`cursor-pointer rounded px-1.5 py-0.5 font-mono text-[10px] font-medium transition-colors ${
+                    selected
+                      ? 'bg-[#4F8FF7]/25 text-[#8AB8FF] ring-1 ring-[#4F8FF7]/50'
+                      : 'bg-white/[0.05] text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6]'
+                  }`}
+                >
+                  {qr.currencyCode}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Period Pills */}
@@ -243,14 +545,18 @@ export function RealityPanel({
           className={`rounded-2xl border p-3.5 ${
             isGold
               ? 'border-[#D4AF5F]/45 bg-gradient-to-br from-[#D4AF5F]/15 via-[#11161F] to-[#0A0D12]'
-              : 'border-[#E5534B]/45 bg-gradient-to-br from-[#E5534B]/14 via-[#11161F] to-[#0A0D12]'
+              : isPair
+                ? 'border-[#4F8FF7]/45 bg-gradient-to-br from-[#4F8FF7]/15 via-[#11161F] to-[#0A0D12]'
+                : 'border-[#E5534B]/45 bg-gradient-to-br from-[#E5534B]/14 via-[#11161F] to-[#0A0D12]'
           }`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#9AA5B4]">
             <span>
               {isGold
                 ? `Vraie valeur de votre Or (${snapshot.goldGramsBought >= 10 ? Math.round(snapshot.goldGramsBought).toLocaleString('fr-FR') : snapshot.goldGramsBought.toFixed(1).replace('.', ',')} g · ${snapshot.goldOuncesBought.toFixed(2).replace('.', ',')} oz)`
-                : `Vraie valeur de ${formatMoney(refAmount, refRecord.symbol)} depuis ${snapshot.period}`}
+                : isPair && effectivePair
+                  ? `Paire ${refRecord.currencyCode} → ${effectivePair.currencyCode} (${effectivePair.countryNameFr}) depuis ${snapshot.period}`
+                  : `Vraie valeur de ${formatMoney(refAmount, refRecord.symbol)} depuis ${snapshot.period}`}
             </span>
           </div>
 
@@ -289,6 +595,37 @@ export function RealityPanel({
                 </span>{' '}
                 après IPC officiel).
               </>
+            ) : isPair && effectivePair ? (
+              <>
+                <strong className="text-[#8AB8FF]">
+                  {formatMoney(refAmount, refRecord.symbol)}
+                </strong>{' '}
+                convertis en{' '}
+                <strong className="font-mono text-[#F3EFE6]">
+                  {formatMoney(snapshot.pairUnitsBought, effectivePair.symbol)}
+                </strong>{' '}
+                en {snapshot.period} valent{' '}
+                <strong className="font-mono text-[#F3EFE6]">
+                  {formatMoney(snapshot.pairNominalValueToday, refRecord.symbol)}
+                </strong>{' '}
+                aujourd&apos;hui (change{' '}
+                <span
+                  className={`font-mono font-semibold ${
+                    snapshot.pairNominalChangePct >= 0 ? 'text-[#2EC486]' : 'text-[#F27972]'
+                  }`}
+                >
+                  {formatSignedPct(snapshot.pairNominalChangePct)}
+                </span>
+                ) — soit{' '}
+                <strong
+                  className={`font-mono ${
+                    snapshot.pairPowerChangeGeneralPct >= 0 ? 'text-[#2EC486]' : 'text-[#F27972]'
+                  }`}
+                >
+                  {formatMoney(snapshot.pairTrueValueGeneral, refRecord.symbol)}
+                </strong>{' '}
+                de vraie valeur après inflation générale ({refRecord.countryNameFr}).
+              </>
             ) : (
               <>
                 Face à l&apos;inflation générale réelle (
@@ -312,11 +649,38 @@ export function RealityPanel({
             )}
           </p>
 
+          {/* Pair FX & Local Country Inflation Detail Strip (visible in Pair mode) */}
+          {isPair && effectivePair && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#4F8FF7]/25 bg-[#0A0D12]/65 px-2.5 py-1.5 text-[10.5px] text-[#9AA5B4]">
+              <span className="font-mono">
+                1 {refRecord.currencyCode} : {formatCrossRate(snapshot.pairCrossRateStart)} →{' '}
+                <strong className="text-[#F3EFE6]">{formatCrossRate(snapshot.pairCrossRateNow)}</strong>{' '}
+                {effectivePair.currencyCode}
+              </span>
+              {snapshot.pairLocalOfficialCpiRisePct !== null && (
+                <span>
+                  IPC {effectivePair.countryNameFr} :{' '}
+                  <strong className="font-mono text-[#F3EFE6]">
+                    +{snapshot.pairLocalOfficialCpiRisePct.toFixed(1).replace('.', ',')}%
+                  </strong>
+                  {snapshot.pairLocalGeneralInflationRisePct !== null && (
+                    <>
+                      {' '}· Gén.{' '}
+                      <strong className="font-mono text-[#8AB8FF]">
+                        +{snapshot.pairLocalGeneralInflationRisePct.toFixed(0)}%
+                      </strong>
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Official CPI vs General Inflation Mini Row */}
           <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-white/10 pt-2.5">
             <div
-              className="rounded-lg bg-[#0A0D12]/70 px-2.5 py-1.5"
-              title="IPC = Indice des Prix à la Consommation (inflation officielle mesurée par l'INSEE / Banque Mondiale)"
+              className="cursor-help rounded-lg bg-[#0A0D12]/70 px-2.5 py-1.5"
+              data-tooltip="IPC = Indice des Prix à la Consommation (inflation officielle mesurée par l'INSEE / Banque Mondiale)."
             >
               <div className="flex items-center gap-1 text-[10px] text-[#9AA5B4]">
                 <span>Après IPC officiel</span>
@@ -360,28 +724,53 @@ export function RealityPanel({
           </div>
         </div>
 
-        {/* Direct Duel: Monnaie vs Or (1-click compare!) */}
+        {/* 3-Way Direct Duel: Ref Fiat vs Pair Currency vs Gold */}
         <div className="rounded-xl border border-white/10 bg-[#0A0D12]/65 p-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#F3EFE6]">
             <Scale className="h-3.5 w-3.5 text-[#D4AF5F]" />
             <span>Duel direct en vraie valeur ({snapshot.period} → {snapshot.latestYear})</span>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() => onChangeHolding('fiat')}
               className={`pressable cursor-pointer rounded-lg border p-2 text-left transition-colors ${
-                !isGold
+                activeHolding === 'fiat'
                   ? 'border-[#E5534B]/65 bg-[#E5534B]/12'
                   : 'border-white/[0.07] bg-[#11161F]/70 hover:border-white/20'
               }`}
             >
-              <div className="text-[10px] text-[#9AA5B4]">Gardé en {refRecord.currencyCode}</div>
-              <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F27972]">
+              <div className="truncate text-[10px] text-[#9AA5B4]">En {refRecord.currencyCode}</div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#F27972]">
                 {formatMoney(snapshot.fiatTrueValueGeneral, refRecord.symbol)}
               </div>
               <div className="font-mono text-[10px] tabular-nums text-[#F27972]/85">
-                {formatSignedPct(snapshot.fiatPowerChangeGeneralPct)} réel
+                {formatSignedPct(snapshot.fiatPowerChangeGeneralPct)}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeHolding('pair')}
+              disabled={!effectivePair}
+              className={`pressable cursor-pointer rounded-lg border p-2 text-left transition-colors disabled:opacity-40 ${
+                isPair
+                  ? 'border-[#4F8FF7]/75 bg-[#4F8FF7]/14'
+                  : 'border-white/[0.07] bg-[#11161F]/70 hover:border-[#4F8FF7]/40'
+              }`}
+            >
+              <div className="truncate text-[10px] text-[#9AA5B4]">
+                En {effectivePair ? effectivePair.currencyCode : 'Paire'}
+              </div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#8AB8FF]">
+                {formatMoney(snapshot.pairTrueValueGeneral, refRecord.symbol)}
+              </div>
+              <div
+                className={`font-mono text-[10px] tabular-nums ${
+                  snapshot.pairPowerChangeGeneralPct >= 0 ? 'text-[#2EC486]' : 'text-[#8AB8FF]/90'
+                }`}
+              >
+                {formatSignedPct(snapshot.pairPowerChangeGeneralPct)}
               </div>
             </button>
 
@@ -394,38 +783,44 @@ export function RealityPanel({
                   : 'border-white/[0.07] bg-[#11161F]/70 hover:border-[#D4AF5F]/40'
               }`}
             >
-              <div className="text-[10px] text-[#9AA5B4]">Gardé en Or (XAU)</div>
-              <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#D4AF5F]">
+              <div className="truncate text-[10px] text-[#9AA5B4]">En Or (XAU)</div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#D4AF5F]">
                 {formatMoney(snapshot.goldTrueValueGeneral, refRecord.symbol)}
               </div>
               <div className="font-mono text-[10px] tabular-nums text-[#2EC486]">
-                {formatSignedPct(snapshot.goldPowerChangeGeneralPct)} réel
+                {formatSignedPct(snapshot.goldPowerChangeGeneralPct)}
               </div>
             </button>
           </div>
         </div>
 
-        {/* Dual SVG Curve: Fiat vs Gold True Value (Base 100) */}
+        {/* Triple SVG Curve: Fiat vs Pair Currency vs Gold True Value (Base 100) */}
         {chart && (
           <div className="rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5">
-            <div className="flex items-center justify-between text-[10.5px] text-[#9AA5B4]">
-              <span>Pouvoir d&apos;achat réel (base 100 en {snapshot.period})</span>
-              <div className="flex items-center gap-2 font-mono text-[9.5px]">
+            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#9AA5B4]">
+              <span className="truncate">Pouvoir d&apos;achat réel (base 100 en {snapshot.period})</span>
+              <div className="flex shrink-0 items-center gap-2 font-mono text-[9.5px]">
                 <span className="flex items-center gap-1 text-[#D4AF5F]">
-                  <span className="h-1.5 w-2.5 rounded-full bg-[#D4AF5F]" />
+                  <span className="h-1.5 w-2 rounded-full bg-[#D4AF5F]" />
                   Or
                 </span>
+                {effectivePair && (
+                  <span className="flex items-center gap-1 text-[#8AB8FF]">
+                    <span className="h-1.5 w-2 rounded-full bg-[#4F8FF7]" />
+                    {effectivePair.currencyCode}
+                  </span>
+                )}
                 <span className="flex items-center gap-1 text-[#F27972]">
-                  <span className="h-1.5 w-2.5 rounded-full bg-[#E5534B]" />
+                  <span className="h-1.5 w-2 rounded-full bg-[#E5534B]" />
                   {refRecord.currencyCode}
                 </span>
               </div>
             </div>
             <svg
               viewBox={`0 0 ${chart.width} ${chart.height}`}
-              className="mt-1 h-[90px] w-full overflow-visible"
+              className="mt-1 h-[92px] w-full overflow-visible"
               role="img"
-              aria-label={`Comparaison vraie valeur ${refRecord.currencyCode} face à l'Or de ${snapshot.period} à ${snapshot.latestYear}`}
+              aria-label={`Comparaison vraie valeur ${refRecord.currencyCode}, ${effectivePair?.currencyCode ?? ''} et Or de ${snapshot.period} à ${snapshot.latestYear}`}
             >
               {/* Base 100 */}
               <line
@@ -454,24 +849,44 @@ export function RealityPanel({
                 d={chart.goldPath}
                 fill="none"
                 stroke="#D4AF5F"
-                strokeWidth={isGold ? 2.4 : 1.5}
+                strokeWidth={isGold ? 2.4 : 1.4}
                 strokeOpacity={isGold ? 1 : 0.55}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              {/* Fiat real line */}
+              {/* Pair currency real line */}
+              {chart.pairPath && (
+                <path
+                  d={chart.pairPath}
+                  fill="none"
+                  stroke="#4F8FF7"
+                  strokeWidth={isPair ? 2.4 : 1.5}
+                  strokeOpacity={isPair ? 1 : 0.7}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+              {/* Reference Fiat real line */}
               <path
                 d={chart.fiatPath}
                 fill="none"
                 stroke="#E5534B"
-                strokeWidth={!isGold ? 2.4 : 1.5}
-                strokeOpacity={!isGold ? 1 : 0.6}
+                strokeWidth={activeHolding === 'fiat' ? 2.4 : 1.4}
+                strokeOpacity={activeHolding === 'fiat' ? 1 : 0.6}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
 
-              <circle cx={chart.lastX} cy={chart.lastGoldY} r={isGold ? 3.8 : 2.6} fill="#D4AF5F" />
-              <circle cx={chart.lastX} cy={chart.lastFiatY} r={!isGold ? 3.8 : 2.6} fill="#E5534B" />
+              <circle cx={chart.lastX} cy={chart.lastGoldY} r={isGold ? 3.8 : 2.5} fill="#D4AF5F" />
+              {chart.lastPairY !== null && (
+                <circle cx={chart.lastX} cy={chart.lastPairY} r={isPair ? 3.8 : 2.5} fill="#4F8FF7" />
+              )}
+              <circle
+                cx={chart.lastX}
+                cy={chart.lastFiatY}
+                r={activeHolding === 'fiat' ? 3.8 : 2.5}
+                fill="#E5534B"
+              />
 
               {chart.ticks.map((t) => (
                 <text
@@ -494,7 +909,13 @@ export function RealityPanel({
         <div className="rounded-xl border border-white/10 bg-[#0A0D12]/65 p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-[#F3EFE6]">
-              Détail du panier réel ({isGold ? 'en Or' : `en ${refRecord.currencyCode}`})
+              Détail du panier réel (
+              {isGold
+                ? 'en Or'
+                : isPair && effectivePair
+                  ? `en ${effectivePair.currencyCode}`
+                  : `en ${refRecord.currencyCode}`}
+              )
             </span>
             <span className="font-mono text-[9.5px] text-[#9AA5B4]">
               40% IPC · 25% Alim · 20% Énerg · 15% Mét

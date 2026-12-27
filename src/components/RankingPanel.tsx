@@ -7,6 +7,7 @@ import {
   Shield,
   TrendingDown,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import type {
   CatalogScope,
@@ -117,8 +118,8 @@ export function RankingPanel({
               onClick={() => setPpaHelpOpen((prev) => !prev)}
               aria-expanded={ppaHelpOpen}
               aria-label="Comprendre PPA et CPL"
-              title="Qu'est-ce que PPA et CPL ?"
-              className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
+              data-tooltip="Qu'est-ce que PPA et CPL ?"
+              className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
                 ppaHelpOpen
                   ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
                   : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
@@ -144,14 +145,14 @@ export function RankingPanel({
                 <p>
                   <strong className="font-mono text-[#D4AF5F]">PPA</strong>{' '}
                   <span className="text-[#9AA5B4]">(Parité de Pouvoir d&apos;Achat)</span> : mesure
-                  ce que ton argent permet réellement d&apos;acheter dans un autre pays, au-delà du
+                  ce que votre argent permet réellement d&apos;acheter dans un autre pays, au-delà du
                   simple taux de change.
                 </p>
                 <p>
                   <strong className="font-mono text-[#D4AF5F]">CPL</strong>{' '}
                   <span className="text-[#9AA5B4]">(Niveau de Prix Comparé)</span> : coût de la vie
                   sur base <strong>100</strong>. Ex. un <strong>CPL 80</strong> signifie des prix
-                  20 % moins chers que chez toi (+25 % de pouvoir d&apos;achat).
+                  20 % moins chers que chez vous (+25 % de pouvoir d&apos;achat).
                 </p>
               </div>
             </motion.div>
@@ -260,14 +261,14 @@ export function RankingPanel({
               onClick={() => setTaxHelpOpen((prev) => !prev)}
               aria-expanded={taxHelpOpen}
               aria-label="Comprendre CRS, FATCA et IGA"
-              title="Qu'est-ce que CRS, FATCA et IGA ?"
-              className={`ml-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
+              data-tooltip="Qu'est-ce que CRS, FATCA et IGA ?"
+              className={`ml-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
                 taxHelpOpen
                   ? 'bg-[#4F8FF7]/25 text-[#8AB8FF]'
                   : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
               }`}
             >
-              <HelpCircle className="h-3 w-3" />
+              <HelpCircle className="h-3.5 w-3.5" />
             </button>
           </span>
           {TAX_FILTER_OPTIONS.map((opt) => {
@@ -336,13 +337,23 @@ export function RankingPanel({
               onChange={(e) => onChangeSearch(e.target.value)}
               placeholder="Filtrer une devise ou un pays…"
               aria-label="Filtrer les devises du classement"
-              className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-3 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#D4AF5F]/55 focus:outline-none"
+              className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-7 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/80 focus:border-[#D4AF5F]/55 focus:outline-none"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => onChangeSearch('')}
+                aria-label="Effacer le filtre du classement"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-[#9AA5B4] hover:text-[#F3EFE6]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
           <button
             type="button"
             onClick={nextSort}
-            title="Changer l'ordre de tri"
+            data-tooltip="Changer l'ordre de tri"
             className="pressable flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#0A0D12]/80 px-2.5 text-xs text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]"
           >
             <ArrowDownUp className="h-3.5 w-3.5 text-[#D4AF5F]" />
@@ -352,7 +363,7 @@ export function RankingPanel({
       </div>
 
       {/* Scrollable Ranking List */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
+      <div className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none">
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
             <p className="text-sm font-medium text-[#F3EFE6]">Aucune devise dans ce palier</p>
@@ -426,7 +437,7 @@ export function RankingPanel({
                               {item.countryNameFr}
                             </span>
                             <span
-                              title={
+                              data-tooltip={
                                 item.dataSource === 'oecd'
                                   ? 'Source officielle : OCDE'
                                   : 'Source officielle : Banque Mondiale (ICP)'
@@ -461,13 +472,14 @@ export function RankingPanel({
                               return (
                                 <>
                                   <span
-                                    title={tax.crsNoteFr}
+                                    data-tooltip={tax.crsNoteFr}
+                                    data-tooltip-tone="blue"
                                     className={`rounded px-1 py-0.2 font-mono text-[9px] font-medium ${crsClass}`}
                                   >
                                     {getCrsShortBadge(tax.crs, item.countryCode)}
                                   </span>
                                   <span
-                                    title={tax.fatcaNoteFr}
+                                    data-tooltip={tax.fatcaNoteFr}
                                     className={`rounded px-1 py-0.2 font-mono text-[9px] font-medium ${fatcaClass}`}
                                   >
                                     {getFatcaShortBadge(tax.fatca)}

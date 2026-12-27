@@ -45,7 +45,7 @@ const BTC_YEARLY_AVG_USD: Record<string, number> = {
 const SNAPSHOT_BTC_USD = 45_418;
 
 const REQUEST_TIMEOUT_MS = 14_000;
-const CACHE_STORAGE_KEY = 'vitruve_oecd_ppa_cache_v5';
+const CACHE_STORAGE_KEY = 'vitruve_oecd_ppa_cache_v6';
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 interface MonthlyCplObservation {

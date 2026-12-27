@@ -59,10 +59,24 @@ body,
   background: rgba(212, 175, 95, 0.45);
 }
 
-/* Focus rings aligned with Vitruvian Gold */
+/* Focus rings aligned with Vitruvian Gold (AA >= 4.5:1 in both Dark & Light modes) */
 :focus-visible {
   outline: 2px solid #D4AF5F;
   outline-offset: 2px;
+}
+
+html[data-theme="light"] :focus-visible {
+  outline: 2px solid #7A560E !important;
+  outline-offset: 2px;
+}
+
+/* Ensure muted placeholder & subtle text keep >= 4.5:1 AA contrast in Dark Mode */
+input::placeholder {
+  color: rgba(154, 165, 180, 0.82);
+}
+
+html[data-theme="light"] input::placeholder {
+  color: #536275 !important;
 }
 
 /* Responsive button press feel (Emil Kowalski design engineering) */
@@ -118,6 +132,46 @@ input[type="range"].vitruve-slider::-webkit-slider-thumb:hover {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Unified compact UI tooltip (replaces wide native browser title strips) */
+.vitruve-ui-tooltip {
+  background-color: rgba(10, 13, 18, 0.96);
+  color: #F3EFE6;
+  border: 1px solid rgba(212, 175, 95, 0.34);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+.vitruve-ui-tooltip[data-tone="red"] {
+  border-color: rgba(229, 83, 75, 0.45);
+}
+
+.vitruve-ui-tooltip[data-tone="green"] {
+  border-color: rgba(46, 196, 134, 0.45);
+}
+
+.vitruve-ui-tooltip[data-tone="blue"] {
+  border-color: rgba(79, 143, 247, 0.45);
+}
+
+html[data-theme="light"] .vitruve-ui-tooltip {
+  background-color: rgba(255, 253, 249, 0.98) !important;
+  color: #141E2C !important;
+  border: 1px solid rgba(164, 122, 42, 0.38) !important;
+  box-shadow: 0 10px 26px rgba(20, 30, 44, 0.14), 0 2px 6px rgba(20, 30, 44, 0.08) !important;
+}
+
+html[data-theme="light"] .vitruve-ui-tooltip[data-tone="red"] {
+  border-color: rgba(201, 59, 52, 0.42) !important;
+}
+
+html[data-theme="light"] .vitruve-ui-tooltip[data-tone="green"] {
+  border-color: rgba(21, 138, 92, 0.42) !important;
+}
+
+html[data-theme="light"] .vitruve-ui-tooltip[data-tone="blue"] {
+  border-color: rgba(47, 108, 214, 0.42) !important;
 }
 
 /* ============================================================================
@@ -180,48 +234,73 @@ html[data-theme="light"] [class*="text-[#9AA5B4]"] {
   color: #536275 !important;
 }
 
-/* Warm antique brass & deeper editorial semantic accents for high AA contrast on ivory */
+/* Warm antique brass & deeper editorial semantic accents — all >= 4.5:1 WCAG AA on ivory & elevated #ECE5D8 */
 html[data-theme="light"] [class*="text-[#D4AF5F]"],
 html[data-theme="light"] [class*="text-[#E8C97A]"] {
-  color: #8F6716 !important;
+  color: #7A560E !important;
 }
 
 html[data-theme="light"] [class*="text-[#2EC486]"],
 html[data-theme="light"] [class*="text-[#7CE5B5]"],
 html[data-theme="light"] [class*="text-emerald-300"] {
-  color: #107E54 !important;
+  color: #0D6B47 !important;
+}
+
+html[data-theme="light"] [class*="text-[#5EEAD4]"],
+html[data-theme="light"] [class*="text-[#14B8A6]"] {
+  color: #0F6A63 !important;
 }
 
 html[data-theme="light"] [class*="text-[#F27972]"],
 html[data-theme="light"] [class*="text-[#E5534B]"],
+html[data-theme="light"] [class*="text-[#D94A2B]"],
 html[data-theme="light"] [class*="text-rose-300"] {
-  color: #BD322B !important;
+  color: #B42D26 !important;
 }
 
 html[data-theme="light"] [class*="text-[#8AB8FF]"],
-html[data-theme="light"] [class*="text-[#9CC2FF]"] {
-  color: #2660B8 !important;
+html[data-theme="light"] [class*="text-[#9CC2FF]"],
+html[data-theme="light"] [class*="text-[#4F8FF7]"] {
+  color: #1D56B8 !important;
 }
 
 html[data-theme="light"] [class*="text-[#F7B955]"],
-html[data-theme="light"] [class*="text-[#F5A86E]"] {
-  color: #A9620D !important;
+html[data-theme="light"] [class*="text-[#F5A86E]"],
+html[data-theme="light"] [class*="text-[#F59E0B]"],
+html[data-theme="light"] [class*="text-[#F08A4B]"] {
+  color: #8F4F06 !important;
 }
 
 html[data-theme="light"] [class*="text-[#F7931A]"] {
-  color: #C26B08 !important;
+  color: #A14F00 !important;
 }
 
 html[data-theme="light"] [class*="text-[#D8B4FE]"] {
-  color: #7E22CE !important;
+  color: #6B21A8 !important;
 }
 
-/* Keep solid active pill labels ultra-crisp */
+/* Keep solid active pill labels ultra-crisp (>= 4.5:1 WCAG AA in BOTH modes) */
+.bg-\[\#E5534B\].text-white {
+  background-color: #B8322B;
+  color: #FFFFFF;
+}
+
+.bg-\[\#4F8FF7\].text-white {
+  background-color: #2563EB;
+  color: #FFFFFF;
+}
+
 html[data-theme="light"] .bg-\[\#D4AF5F\],
 html[data-theme="light"] .bg-\[\#2EC486\],
 html[data-theme="light"] .bg-\[\#F7931A\],
-html[data-theme="light"] .bg-\[\#4F8FF7\] {
+html[data-theme="light"] .bg-\[\#4F8FF7\],
+html[data-theme="light"] .bg-\[\#14B8A6\] {
   color: #0D131D !important;
+}
+
+html[data-theme="light"] .bg-\[\#E5534B\] {
+  background-color: #B42D26 !important;
+  color: #FFFFFF !important;
 }
 
 html[data-theme="light"] .bg-\[\#F3EFE6\] {

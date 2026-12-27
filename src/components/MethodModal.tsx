@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, Database, ExternalLink, Gauge, Shield, Sparkles, X } from 'lucide-react';
 import type { DataSourceMetadata } from '../types/ppa';
 import { ALL_ECONOMIC_REGIMES } from '../services/macroRegimeService';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 interface MethodModalProps {
   open: boolean;
@@ -11,14 +12,8 @@ interface MethodModalProps {
 }
 
 export function MethodModal({ open, onClose, meta }: MethodModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(open, dialogRef, onClose);
 
   return (
     <AnimatePresence>
@@ -31,6 +26,8 @@ export function MethodModal({ open, onClose, meta }: MethodModalProps) {
           onClick={onClose}
         >
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.95, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 8 }}

@@ -506,6 +506,18 @@ export const GLOBAL_TAX_BY_COUNTRY: Record<string, CountryTaxInfo> = {
     expatNoteFr:
       'Imposition mondiale mais ultra-légère : IR plafonné à 10 % (0 % jusqu’à 24 k€), 0 % sur plus-values boursières (<25 % participation), TVA 4,5 %.',
   },
+  TWN: {
+    system: 'remittance',
+    foreignIncome: 'special_regime',
+    foreignIncomeLabelFr: '0 % jusqu’à 7,5 M NT$ (~215 k€) · 20 % au-delà',
+    pitTopPct: 40,
+    citPct: 20,
+    vatPct: 5,
+    capitalGainsFr: '0 % (actions cotées)',
+    residencyRuleFr: '183 j/an',
+    expatNoteFr:
+      'Revenus étrangers exonérés sous 1 M NT$ et couverts par un abattement AMT de 7,5 M NT$ (~215 k€/an, puis 20 % au-delà). Visa Gold Card : abattement de 50 % sur la tranche de salaire local >3 M NT$ pendant 5 ans.',
+  },
 
   // ===== SYSTÈMES MONDIAUX (RÉSIDENCE = TOUT EST TAXÉ) =====
   FRA: {

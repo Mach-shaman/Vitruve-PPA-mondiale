@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Globe, HelpCircle, Landmark, Scale, Search, Shield } from 'lucide-react';
+import { Globe, HelpCircle, Landmark, Scale, Search, Shield, X } from 'lucide-react';
 import type {
   CatalogScope,
   CurrencyPpaRecord,
@@ -118,7 +118,7 @@ export function TaxPanel({
               type="button"
               onClick={() => setHelpOpen((prev) => !prev)}
               aria-expanded={helpOpen}
-              title="Comprendre les régimes fiscaux pour expatriés"
+              data-tooltip="Comprendre les régimes fiscaux pour expatriés"
               className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#9AA5B4] hover:text-[#D4AF5F]"
             >
               <HelpCircle className="h-3.5 w-3.5" />
@@ -152,8 +152,8 @@ export function TaxPanel({
               particuliers (local ou étranger — ex. Dubaï/EAU, Bahamas, Qatar).
             </p>
             <p>
-              <strong className="text-[#5EEAD4]">Territorial</strong> : tu ne paies d&apos;impôt que
-              sur ce qui est gagné dans le pays ; tes{' '}
+              <strong className="text-[#5EEAD4]">Territorial</strong> : vous ne payez d&apos;impôt que
+              sur ce qui est gagné dans le pays ; vos{' '}
               <strong className="text-[#F3EFE6]">revenus étrangers sont à 0 %</strong> (ex. Panama,
               Paraguay, Singapour, Hong Kong, Costa Rica, Géorgie).
             </p>
@@ -163,8 +163,8 @@ export function TaxPanel({
               régime spécial (Chypre Non-Dom, UK FIG 4 ans, Grèce 7 %).
             </p>
             <p>
-              <strong className="text-[#F27972]">Mondial</strong> : dès que tu es résident fiscal
-              (souvent ≥183 j/an), tes revenus locaux ET internationaux sont taxés.
+              <strong className="text-[#F27972]">Mondial</strong> : dès que vous êtes résident fiscal
+              (souvent ≥183 j/an), vos revenus locaux ET internationaux sont taxés.
             </p>
             <p className="text-[10px] opacity-80">
               Repères PwC / OCDE / Tax Foundation (2026) à titre informatif — toujours vérifier les
@@ -177,14 +177,14 @@ export function TaxPanel({
         <div className="mt-2.5 grid grid-cols-4 gap-1.5">
           {(
             [
-              { id: 'zero' as TaxFilter, label: '0 % IR', count: counts.zero, color: '#2EC486' },
-              { id: 'territorial' as TaxFilter, label: 'Territorial', count: counts.territorial, color: '#5EEAD4' },
-              { id: 'remittance' as TaxFilter, label: 'Remit./Expat', count: counts.remittance, color: '#E8C97A' },
+              { id: 'zero' as TaxFilter, label: '0 % IR', count: counts.zero, colorClass: 'text-[#2EC486]' },
+              { id: 'territorial' as TaxFilter, label: 'Territorial', count: counts.territorial, colorClass: 'text-[#5EEAD4]' },
+              { id: 'remittance' as TaxFilter, label: 'Remit./Expat', count: counts.remittance, colorClass: 'text-[#E8C97A]' },
               {
                 id: 'worldwide' as TaxFilter,
                 label: 'Mondial',
                 count: counts.worldwide + counts.citizenship,
-                color: '#F27972',
+                colorClass: 'text-[#F27972]',
               },
             ] as const
           ).map((tile) => {
@@ -193,6 +193,7 @@ export function TaxPanel({
               <button
                 key={tile.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFilter((prev) => (prev === tile.id ? 'all' : tile.id))}
                 className={`pressable cursor-pointer rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
@@ -201,10 +202,7 @@ export function TaxPanel({
                 }`}
               >
                 <div className="truncate text-[10px] text-[#9AA5B4]">{tile.label}</div>
-                <div
-                  className="mt-0.5 font-mono text-base font-bold tabular-nums"
-                  style={{ color: tile.color }}
-                >
+                <div className={`mt-0.5 font-mono text-base font-bold tabular-nums ${tile.colorClass}`}>
                   {tile.count}
                 </div>
               </button>
@@ -213,13 +211,14 @@ export function TaxPanel({
         </div>
 
         {/* Filter chips */}
-        <div className="mt-2.5 flex flex-wrap gap-1">
+        <div className="mt-2.5 flex flex-wrap gap-1" role="group" aria-label="Filtrer par régime fiscal">
           {FILTER_CHIPS.map((chip) => {
             const active = filter === chip.id;
             return (
               <button
                 key={chip.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFilter(chip.id)}
                 className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors ${
                   active
@@ -241,16 +240,37 @@ export function TaxPanel({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher Panama, Dubaï, Thaïlande, Chypre, Non-Dom…"
-            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-3 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#D4AF5F]/55 focus:outline-none"
+            aria-label="Rechercher un pays ou régime fiscal"
+            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-7 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/80 focus:border-[#D4AF5F]/55 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Effacer la recherche fiscale"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-[#9AA5B4] hover:text-[#F3EFE6]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Scrollable Country Tax Cards */}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5">
+      <div className="max-h-[62vh] min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5 lg:max-h-none">
         {filtered.length === 0 ? (
-          <div className="rounded-xl border border-white/10 bg-[#0A0D12]/60 p-6 text-center text-xs text-[#9AA5B4]">
-            Aucun pays trouvé pour ce filtre ou cette recherche.
+          <div className="rounded-xl border border-dashed border-white/15 bg-[#0A0D12]/60 p-6 text-center text-xs text-[#9AA5B4]">
+            <p>Aucun pays trouvé pour ce filtre ou cette recherche.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFilter('all');
+                setSearch('');
+              }}
+              className="pressable mt-3 cursor-pointer rounded-lg border border-[#D4AF5F]/45 bg-[#D4AF5F]/15 px-3 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
+            >
+              Réinitialiser les filtres
+            </button>
           </div>
         ) : (
           filtered.map(({ record, tax, crs }) => {
@@ -344,6 +364,12 @@ export function TaxPanel({
             );
           })
         )}
+      </div>
+
+      {/* Permanent Legal Disclaimer Footer */}
+      <div className="border-t border-white/10 bg-[#0A0D12]/60 px-3 py-1.5 text-[10px] leading-snug text-[#9AA5B4]">
+        Repères fiscaux PwC / OCDE / Tax Foundation (2026) à titre informatif — vérifiez toujours
+        les conventions bilatérales avec un fiscaliste.
       </div>
     </div>
   );

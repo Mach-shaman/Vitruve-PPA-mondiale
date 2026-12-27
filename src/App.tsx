@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { GlobalTooltipHost } from './components/GlobalTooltipHost';
 import {
   Activity,
   Camera,
@@ -117,13 +118,15 @@ export default function App() {
     getInitialLiveTaxCbdcDataset()
   );
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [catalogScope, setCatalogScope] = useState<CatalogScope>('currencies');
   const [refCountryCode, setRefCountryCode] = useState<string>('FRA');
   const [refAmount, setRefAmount] = useState<number>(1000);
   const [refAmountText, setRefAmountText] = useState<string>('1000');
+  const [refAmountError, setRefAmountError] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>('JPN');
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
 
   const [panelView, setPanelView] = useState<PanelView>('ppa');
   const [filter, setFilter] = useState<RankingFilter>('all');
@@ -145,9 +148,10 @@ export default function App() {
   const [commodityPeriod, setCommodityPeriod] = useState<CommodityPeriodPreset>(1999);
   const [selectedCommodityId, setSelectedCommodityId] = useState<string | null>('POILBRE');
 
-  // Reality (General Inflation: Fiat vs Gold) state
+  // Reality (General Inflation: Fiat vs Currency Pair vs Gold) state
   const [realityHolding, setRealityHolding] = useState<RealityHolding>('fiat');
   const [realityPeriod, setRealityPeriod] = useState<RealityPeriod>(1999);
+  const [realityPairCountryCode, setRealityPairCountryCode] = useState<string>('CHE');
   const [taxSelectedCountryCode, setTaxSelectedCountryCode] = useState<string>('ARE');
   const [cbdcSelectedCountryCode, setCbdcSelectedCountryCode] = useState<string>('FRA');
 
@@ -266,6 +270,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
     try {
       globalThis.localStorage?.setItem('vitruve_theme_mode_v1', theme);
     } catch {
@@ -280,6 +285,7 @@ export default function App() {
 
   const loadData = useCallback(async (forceRefresh = false) => {
     setIsLoading(true);
+    setSyncError(null);
     try {
       const [liveData, liveCpi, liveCommodities, liveMacro, liveTax] = await Promise.all([
         fetchOecdPpaDataset(forceRefresh),
@@ -296,6 +302,8 @@ export default function App() {
       if (forceRefresh) {
         soundEngine.playOecdSync();
       }
+    } catch {
+      setSyncError('Synchronisation partielle — données locales affichées.');
     } finally {
       setIsLoading(false);
     }
@@ -383,6 +391,7 @@ export default function App() {
       computeInflationErosion({
         record: inflationRecord,
         cpiByCountry: cpiDataset.byCountry,
+        fxByCountry: cpiDataset.fxByCountry,
         initialAmount: refAmount,
         startYear: inflationStartYear,
         playbackYear: inflationPlaybackYear,
@@ -392,6 +401,7 @@ export default function App() {
     [
       inflationRecord,
       cpiDataset.byCountry,
+      cpiDataset.fxByCountry,
       refAmount,
       inflationStartYear,
       inflationPlaybackYear,
@@ -413,25 +423,52 @@ export default function App() {
     const analysisForRef = computeInflationErosion({
       record: refRecord,
       cpiByCountry: cpiDataset.byCountry,
+      fxByCountry: cpiDataset.fxByCountry,
       initialAmount: 1000,
       startYear: commodityPeriod,
       playbackYear: null,
       btc: dataset.btc,
     });
     return analysisForRef ? analysisForRef.activePoint.cumulativeInflationPct : null;
-  }, [commodityPeriod, refRecord, cpiDataset.byCountry, dataset.btc]);
+  }, [commodityPeriod, refRecord, cpiDataset.byCountry, cpiDataset.fxByCountry, dataset.btc]);
+
+  const realityPairRecord = useMemo(() => {
+    const direct = dataset.records.find(
+      (r) => r.countryCode === realityPairCountryCode && r.countryCode !== refRecord.countryCode
+    );
+    if (direct) return direct;
+    const fallbackCode = refRecord.currencyCode === 'CHF' ? 'USA' : 'CHE';
+    return (
+      dataset.records.find(
+        (r) => r.countryCode === fallbackCode && r.countryCode !== refRecord.countryCode
+      ) ??
+      visibleRecords.find((r) => r.countryCode !== refRecord.countryCode) ??
+      null
+    );
+  }, [dataset.records, realityPairCountryCode, refRecord.countryCode, refRecord.currencyCode, visibleRecords]);
 
   const realitySnapshot = useMemo(
     () =>
       computeRealitySnapshot({
         record: refRecord,
+        pairRecord: realityPairRecord,
         cpiByCountry: cpiDataset.byCountry,
+        fxByCountry: cpiDataset.fxByCountry,
         commodities: commoditiesDataset,
         refAmount,
         period: realityPeriod,
         holding: realityHolding,
       }),
-    [refRecord, cpiDataset.byCountry, commoditiesDataset, refAmount, realityPeriod, realityHolding]
+    [
+      refRecord,
+      realityPairRecord,
+      cpiDataset.byCountry,
+      cpiDataset.fxByCountry,
+      commoditiesDataset,
+      refAmount,
+      realityPeriod,
+      realityHolding,
+    ]
   );
 
   // Temporal playback animation (1999/2002 -> 2025) driving Vitruve 3D mood year by year
@@ -585,17 +622,38 @@ export default function App() {
   );
 
   const handleChangeRefAmountText = useCallback((text: string) => {
-    setRefAmountText(text);
     const cleaned = text.replace(/\s+/g, '').replace(',', '.');
-    const parsed = Number(cleaned);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      setRefAmount(Math.min(100_000_000, parsed));
+    if (cleaned === '') {
+      setRefAmountText('');
+      setRefAmountError('Saisissez un montant supérieur à 0');
+      return;
     }
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setRefAmountText(text);
+      setRefAmountError('Montant invalide (doit être > 0)');
+      return;
+    }
+    if (parsed > 100_000_000) {
+      setRefAmount(100_000_000);
+      setRefAmountText('100000000');
+      setRefAmountError('Plafonné à 100 000 000');
+      return;
+    }
+    setRefAmountText(text);
+    setRefAmount(parsed);
+    setRefAmountError(null);
   }, []);
+
+  const handleBlurRefAmount = useCallback(() => {
+    setRefAmountText(String(Math.round(refAmount)));
+    setRefAmountError(null);
+  }, [refAmount]);
 
   const handleChangeRefAmountPreset = useCallback((val: number) => {
     setRefAmount(val);
     setRefAmountText(String(Math.round(val)));
+    setRefAmountError(null);
     soundEngine.playUiTick();
   }, []);
 
@@ -610,6 +668,16 @@ export default function App() {
       if (countryCode === 'BTC') {
         setPanelView('btc');
         setBtcSelectedCountryCode(refRecord.countryCode);
+        soundEngine.playRebase();
+        return;
+      }
+      if (panelView === 'reality') {
+        if (countryCode === refRecord.countryCode) {
+          setRealityHolding('fiat');
+        } else {
+          setRealityPairCountryCode(countryCode);
+          setRealityHolding('pair');
+        }
         soundEngine.playRebase();
         return;
       }
@@ -651,13 +719,18 @@ export default function App() {
     [allRanked, btcComparisons, btcSort, panelView, refRecord.countryCode]
   );
 
-  // Compute the active score driving the 3D Vitruvian Being of Light's mood & neural network
-  const activeMoodScorePct = useMemo(() => {
+  // Compute the TRUE unclamped score for the HUD (null on Tax/MNBC where a PPA % would be misleading!)
+  const rawDisplayScorePct = useMemo<number | null>(() => {
     if (telemetryMode === 'simulate') return simulatedScorePct;
+    if (panelView === 'tax' || panelView === 'cbdc') return null;
     if (panelView === 'reality') {
-      return realityHolding === 'gold'
-        ? Math.min(100, realitySnapshot.goldPowerChangeGeneralPct)
-        : realitySnapshot.fiatPowerChangeGeneralPct;
+      if (realityHolding === 'gold') {
+        return realitySnapshot.goldPowerChangeGeneralPct;
+      }
+      if (realityHolding === 'pair') {
+        return realitySnapshot.pairPowerChangeGeneralPct;
+      }
+      return realitySnapshot.fiatPowerChangeGeneralPct;
     }
     if (panelView === 'commodities' && selectedCommodity) {
       return computeCommodityChange(selectedCommodity, commodityPeriod).fiatPowerChangePct;
@@ -666,7 +739,7 @@ export default function App() {
       const pt = inflationAnalysis.activePoint;
       if (inflationStrategy === 'livretA') return pt.livretARealChangePct;
       if (inflationStrategy === 'gold') return pt.goldRealChangePct;
-      if (inflationStrategy === 'btc') return Math.min(100, inflationAnalysis.btcRealChangePct);
+      if (inflationStrategy === 'btc') return inflationAnalysis.btcRealChangePct;
       return pt.cashRealChangePct;
     }
     if (panelView === 'btc' && selectedBtcItem) {
@@ -682,6 +755,7 @@ export default function App() {
     panelView,
     realityHolding,
     realitySnapshot.goldPowerChangeGeneralPct,
+    realitySnapshot.pairPowerChangeGeneralPct,
     realitySnapshot.fiatPowerChangeGeneralPct,
     selectedCommodity,
     commodityPeriod,
@@ -691,6 +765,50 @@ export default function App() {
     btcSort,
     selectedTarget,
     globalSummary.avgPouvoirDeViePct,
+  ]);
+
+  // Clamped score reserved exclusively for the 3D scene mood & audio engine
+  const activeMoodScorePct = useMemo(
+    () => (rawDisplayScorePct === null ? 0 : Math.max(-100, Math.min(100, rawDisplayScorePct))),
+    [rawDisplayScorePct]
+  );
+
+  // Dedicated HUD summary for Tax & MNBC views (never leaks an unrelated PPA %)
+  const sovereignHudInfo = useMemo(() => {
+    if (telemetryMode === 'simulate') return null;
+    if (panelView === 'tax') {
+      const rec =
+        dataset.records.find((r) => r.countryCode === taxSelectedCountryCode) ?? refRecord;
+      const taxInfo = liveTaxCbdc.taxByCountry[rec.countryCode] ?? getCountryTaxInfo(rec.countryCode);
+      return {
+        title: rec.countryNameFr,
+        badge: taxInfo?.foreignIncomeLabelFr ?? 'Régime fiscal',
+        detail: taxInfo
+          ? `IR max ${taxInfo.pitTopPct}% · IS ${taxInfo.citPct}% · TVA ${taxInfo.vatPct}%`
+          : 'Fiscalité expatrié et revenus internationaux',
+        accentHex: '#2EC486',
+      };
+    }
+    if (panelView === 'cbdc') {
+      const rec =
+        dataset.records.find((r) => r.countryCode === cbdcSelectedCountryCode) ?? refRecord;
+      const cbdcInfo = liveTaxCbdc.cbdcByCountry[rec.countryCode] ?? getCountryCbdcInfo(rec.countryCode);
+      return {
+        title: rec.countryNameFr,
+        badge: cbdcInfo.targetBadge,
+        detail: `${cbdcInfo.projectNameFr} · ${cbdcInfo.timelineFr}`,
+        accentHex: '#4F8FF7',
+      };
+    }
+    return null;
+  }, [
+    telemetryMode,
+    panelView,
+    dataset.records,
+    taxSelectedCountryCode,
+    cbdcSelectedCountryCode,
+    liveTaxCbdc,
+    refRecord,
   ]);
 
   const activeMood = useMemo(
@@ -727,9 +845,13 @@ export default function App() {
       return 'Simulation choc pouvoir d’achat';
     }
     if (panelView === 'reality') {
-      return realityHolding === 'gold'
-        ? `Réalité en Or (XAU) · Inflation générale (${realityPeriod}→${realitySnapshot.latestYear})`
-        : `Réalité en ${refRecord.currencyCode} · Inflation générale (${realityPeriod}→${realitySnapshot.latestYear})`;
+      if (realityHolding === 'gold') {
+        return `Réalité en Or (XAU) · Inflation générale (${realityPeriod}→${realitySnapshot.latestYear})`;
+      }
+      if (realityHolding === 'pair' && realityPairRecord) {
+        return `Réalité ${refRecord.currencyCode}→${realityPairRecord.currencyCode} (${realityPairRecord.countryNameFr}) · ${realityPeriod}→${realitySnapshot.latestYear}`;
+      }
+      return `Réalité en ${refRecord.currencyCode} · Inflation générale (${realityPeriod}→${realitySnapshot.latestYear})`;
     }
     if (panelView === 'commodities' && selectedCommodity) {
       const pTxt = commodityPeriod === '1y' ? 'sur 1 an' : `depuis ${commodityPeriod}`;
@@ -770,6 +892,7 @@ export default function App() {
     panelView,
     realityHolding,
     realityPeriod,
+    realityPairRecord,
     realitySnapshot.latestYear,
     selectedCommodity,
     commodityPeriod,
@@ -797,6 +920,9 @@ export default function App() {
         dataset.records.find((r) => r.countryCode === cbdcSelectedCountryCode) ?? refRecord;
       return getCountryLatLon(cbdcRec.countryCode, cbdcRec.region);
     }
+    if (panelView === 'reality' && realityHolding === 'pair' && realityPairRecord) {
+      return getCountryLatLon(realityPairRecord.countryCode, realityPairRecord.region);
+    }
     if (panelView === 'inflation') {
       return getCountryLatLon(inflationRecord.countryCode, inflationRecord.region);
     }
@@ -809,6 +935,8 @@ export default function App() {
     return getCountryLatLon(refRecord.countryCode, refRecord.region);
   }, [
     panelView,
+    realityHolding,
+    realityPairRecord,
     taxSelectedCountryCode,
     cbdcSelectedCountryCode,
     dataset.records,
@@ -826,7 +954,9 @@ export default function App() {
         refCountryCode={refRecord.countryCode}
         onChangeRefCountry={handleChangeRefCountry}
         refAmountText={refAmountText}
+        refAmountError={refAmountError}
         onChangeRefAmountText={handleChangeRefAmountText}
+        onBlurRefAmount={handleBlurRefAmount}
         refMacro={macroDataset.byCountry[refRecord.countryCode]}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -851,12 +981,39 @@ export default function App() {
 
       <LiveSyncBanner meta={dataset.meta} isLoading={isLoading} />
 
+      {syncError && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 border-b border-[#E5534B]/30 bg-[#E5534B]/12 px-4 py-1.5 text-xs text-[#F3EFE6]"
+        >
+          <span>{syncError}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData(true)}
+              className="cursor-pointer rounded-md border border-[#D4AF5F]/50 bg-[#D4AF5F]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
+            >
+              Réessayer
+            </button>
+            <button
+              type="button"
+              onClick={() => setSyncError(null)}
+              aria-label="Fermer l'alerte de synchronisation"
+              className="cursor-pointer rounded p-0.5 text-[#9AA5B4] hover:text-[#F3EFE6]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Split Observatory Workspace */}
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Left / Center Stage: 3D Floating Vitruvian Man + Neural Network */}
         <section
           aria-label="Observatoire 3D Homme de Vitruve et réseau de neurones"
-          className="relative flex min-h-[540px] flex-1 flex-col overflow-hidden border-b border-white/10 bg-[#0A0D12] lg:min-h-0 lg:border-b-0 lg:border-r lg:border-[#D4AF5F]/15"
+          className="relative flex h-[500px] shrink-0 flex-col overflow-hidden border-b border-white/10 bg-[#0A0D12] sm:h-[560px] lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink lg:border-b-0 lg:border-r lg:border-[#D4AF5F]/15"
         >
           {/* Subtle architectural vignette */}
           <div
@@ -883,11 +1040,13 @@ export default function App() {
                   ? taxSelectedCountryCode
                   : panelView === 'cbdc'
                     ? cbdcSelectedCountryCode
-                    : panelView === 'btc'
-                      ? (btcSelectedCountryCode ?? 'BTC')
-                      : panelView === 'inflation'
-                        ? inflationRecord.countryCode
-                        : (selectedTarget?.countryCode ?? null)
+                    : panelView === 'reality' && realityHolding === 'pair' && realityPairRecord
+                      ? realityPairRecord.countryCode
+                      : panelView === 'btc'
+                        ? (btcSelectedCountryCode ?? 'BTC')
+                        : panelView === 'inflation'
+                          ? inflationRecord.countryCode
+                          : (selectedTarget?.countryCode ?? null)
               }
               onSelectCountry={handleSelectCountry}
               onHoverNeuron={() => soundEngine.playNeuronHover()}
@@ -900,88 +1059,128 @@ export default function App() {
             />
           </div>
 
-          {/* Top-Left Floating Mood HUD */}
-          <motion.div
-            key={`${activeMood.state}-${activeContextLabel}`}
-            initial={{ opacity: 0.85, y: -2 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-            className="pointer-events-none absolute left-4 top-4 z-20 max-w-[300px] rounded-2xl border border-white/10 bg-[#0A0D12]/78 px-4 py-3 backdrop-blur-md sm:left-6 sm:top-5"
-          >
-            <div className="flex items-center gap-2">
-              <span
-                className="h-2.5 w-2.5 rounded-full"
-                style={{
-                  backgroundColor: activeMood.accentHex,
-                  boxShadow: `0 0 12px ${activeMood.accentHex}`,
-                }}
-              />
-              <span className="text-xs font-medium text-[#9AA5B4]">
-                Humeur de Vitruve
-              </span>
-            </div>
-
-            <div className="mt-1 flex items-baseline gap-3">
-              <span className="font-[family-name:var(--font-display)] text-3xl font-semibold leading-none text-[#F3EFE6]">
-                {activeMood.labelFr}
-              </span>
-              <span
-                className="whitespace-nowrap font-mono text-xl font-semibold tabular-nums"
-                style={{ color: activeMood.accentHex }}
-              >
-                {formatSignedPct(activeMoodScorePct)}
-              </span>
-            </div>
-
-            <p className="mt-1 text-xs text-[#F3EFE6]/85">{activeContextLabel}</p>
-            {(() => {
-              const equiv = Math.max(0, refAmount * (1 + activeMoodScorePct / 100));
-              const diff = equiv - refAmount;
-              const sign = diff >= 0 ? '+' : '-';
-              return (
-                <p
-                  className="mt-0.5 font-mono text-[11px] font-medium tabular-nums"
-                  style={{ color: activeMood.accentHex }}
-                >
-                  {Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol} →{' '}
-                  {Math.round(equiv).toLocaleString('fr-FR')} {refRecord.symbol} ({sign}
-                  {Math.round(Math.abs(diff)).toLocaleString('fr-FR')} {refRecord.symbol})
-                </p>
-              );
-            })()}
-            <p className="mt-0.5 text-[11px] text-[#9AA5B4]">{activeMood.subtitleFr}</p>
-          </motion.div>
-
-          {/* Top-Right Camera Preset Switcher */}
-          <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-5">
-            <div
-              className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0A0D12]/80 p-1 backdrop-blur-md"
-              role="group"
-              aria-label="Angle de caméra 3D"
+          {/* Top Floating Overlay: Mood HUD + Camera Preset Switcher (zero collision at any width) */}
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col items-start gap-2 sm:inset-x-5 sm:top-4 sm:flex-row sm:items-start sm:justify-between">
+            {/* Top-Left Floating Mood / Context HUD */}
+            <motion.div
+              key={`${activeMood.state}-${activeContextLabel}`}
+              initial={{ opacity: 0.85, y: -2 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+              className="pointer-events-none max-w-[270px] rounded-2xl border border-white/10 bg-[#0A0D12]/78 px-3 py-2 backdrop-blur-md sm:max-w-[310px] sm:px-4 sm:py-3"
             >
-              <Camera className="ml-1.5 mr-1 hidden h-3.5 w-3.5 text-[#D4AF5F] sm:block" />
-              {CAMERA_PRESETS.map((preset) => {
-                const active = cameraPreset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      if (cameraPreset !== preset.id) {
-                        soundEngine.playCameraGlide();
-                        setCameraPreset(preset.id);
-                      }
-                    }}
-                    className={`pressable cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[#D4AF5F] text-[#0A0D12]'
-                        : 'text-[#9AA5B4] hover:bg-white/[0.06] hover:text-[#F3EFE6]'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+              {sovereignHudInfo ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 rounded-full sm:h-2.5 sm:w-2.5"
+                      style={{ backgroundColor: sovereignHudInfo.accentHex }}
+                    />
+                    <span className="text-[11px] font-medium text-[#9AA5B4] sm:text-xs">
+                      {panelView === 'tax' ? 'Fiscalité expatrié' : 'Statut MNBC (CBDC)'}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-2 sm:mt-1">
+                    <span className="font-[family-name:var(--font-display)] text-xl font-semibold leading-none text-[#F3EFE6] sm:text-2xl">
+                      {sovereignHudInfo.title}
+                    </span>
+                    <span
+                      className="rounded-md border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+                      style={{ color: sovereignHudInfo.accentHex }}
+                    >
+                      {sovereignHudInfo.badge}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#F3EFE6]/85 sm:text-xs">
+                    {sovereignHudInfo.detail}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 rounded-full sm:h-2.5 sm:w-2.5"
+                      style={{
+                        backgroundColor: activeMood.accentHex,
+                        boxShadow: `0 0 12px ${activeMood.accentHex}`,
+                      }}
+                    />
+                    <span className="text-[11px] font-medium text-[#9AA5B4] sm:text-xs">
+                      Humeur de Vitruve
+                    </span>
+                  </div>
+
+                  <div className="mt-0.5 flex items-baseline gap-2.5 sm:mt-1 sm:gap-3">
+                    <span className="font-[family-name:var(--font-display)] text-xl font-semibold leading-none text-[#F3EFE6] sm:text-3xl">
+                      {activeMood.labelFr}
+                    </span>
+                    {rawDisplayScorePct !== null && (
+                      <span
+                        className="whitespace-nowrap font-mono text-base font-semibold tabular-nums sm:text-xl"
+                        style={{ color: activeMood.accentHex }}
+                      >
+                        {formatSignedPct(rawDisplayScorePct)}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-0.5 truncate text-[11px] text-[#F3EFE6]/85 sm:mt-1 sm:whitespace-normal sm:text-xs">
+                    {activeContextLabel}
+                  </p>
+                  {rawDisplayScorePct !== null && (() => {
+                    const equiv = Math.max(0, refAmount * (1 + rawDisplayScorePct / 100));
+                    const diff = equiv - refAmount;
+                    const sign = diff >= 0 ? '+' : '-';
+                    return (
+                      <p
+                        className="mt-0.5 font-mono text-[10.5px] font-medium tabular-nums sm:text-[11px]"
+                        style={{ color: activeMood.accentHex }}
+                      >
+                        {Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol} →{' '}
+                        {Math.round(equiv).toLocaleString('fr-FR')} {refRecord.symbol} ({sign}
+                        {Math.round(Math.abs(diff)).toLocaleString('fr-FR')} {refRecord.symbol})
+                      </p>
+                    );
+                  })()}
+                  <p className="mt-0.5 hidden text-[11px] text-[#9AA5B4] sm:block">
+                    {activeMood.subtitleFr}
+                  </p>
+                </>
+              )}
+            </motion.div>
+
+            {/* Top-Right Camera Preset Switcher */}
+            <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-2">
+              <div
+                className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0A0D12]/80 p-1 backdrop-blur-md"
+                role="group"
+                aria-label="Angle de caméra 3D"
+              >
+                <Camera className="ml-1.5 mr-1 hidden h-3.5 w-3.5 text-[#D4AF5F] sm:block" />
+                {CAMERA_PRESETS.map((preset) => {
+                  const active = cameraPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (cameraPreset !== preset.id) {
+                          soundEngine.playCameraGlide();
+                          setCameraPreset(preset.id);
+                        }
+                      }}
+                      className={`pressable cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium transition-colors sm:px-2.5 sm:text-xs ${
+                        active
+                          ? 'bg-[#D4AF5F] text-[#0A0D12]'
+                          : 'text-[#9AA5B4] hover:bg-white/[0.06] hover:text-[#F3EFE6]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -1060,26 +1259,36 @@ export default function App() {
                       </a>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDismissUpdatePopup(true)}
-                    className="cursor-pointer text-[11px] text-[#9AA5B4] hover:text-[#F3EFE6]"
-                  >
-                    Plus tard
-                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDismissUpdatePopup(false)}
+                      className="cursor-pointer text-[11px] text-[#9AA5B4] hover:text-[#F3EFE6]"
+                    >
+                      Plus tard
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDismissUpdatePopup(true)}
+                      className="cursor-pointer text-[11px] text-[#9AA5B4]/80 hover:text-[#F27972]"
+                    >
+                      Ignorer
+                    </button>
+                  </div>
                 </div>
               </motion.aside>
             )}
           </AnimatePresence>
 
           {/* Bottom Interactive Control Dock */}
-          <div className="absolute bottom-4 left-4 right-4 z-20 mx-auto max-w-2xl rounded-2xl border border-[#D4AF5F]/20 bg-[#0A0D12]/82 px-3.5 py-2.5 backdrop-blur-md sm:bottom-5">
+          <div className="absolute bottom-3 left-3 right-3 z-20 mx-auto max-w-2xl rounded-2xl border border-[#D4AF5F]/20 bg-[#0A0D12]/82 px-2.5 py-2 backdrop-blur-md sm:bottom-5 sm:left-4 sm:right-4 sm:px-3.5 sm:py-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {/* Telemetry Source Switch: Réel OCDE vs Simulateur + Live Source Pill */}
               <div className="flex flex-wrap items-center gap-1.5">
-                <div className="flex items-center gap-1 rounded-lg bg-[#11161F] p-0.5">
+                <div className="flex items-center gap-1 rounded-lg bg-[#11161F] p-0.5" role="group" aria-label="Source de télémétrie">
                   <button
                     type="button"
+                    aria-pressed={telemetryMode === 'live'}
                     onClick={() => setTelemetryMode('live')}
                     className={`pressable flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${
                       telemetryMode === 'live'
@@ -1092,6 +1301,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={telemetryMode === 'simulate'}
                     onClick={() => {
                       setSimulatedScorePct(Math.round(activeMoodScorePct));
                       setTelemetryMode('simulate');
@@ -1112,18 +1322,19 @@ export default function App() {
                   href="https://www.oecd.org/fr/data.html"
                   target="_blank"
                   rel="noreferrer"
-                  title={[
+                  data-tooltip={[
                     dataset.meta.status === 'live'
                       ? '🟢 Vert (Live) : toutes les sources (4/4) ont répondu en direct.'
                       : dataset.meta.status === 'hybrid'
-                        ? '🟡 Doré (Hybride) : taux de change en direct + relais officiel intégré pour les sources lentes.'
+                        ? '🟡 Doré (Hybride) : taux de change en direct + relais officiel intégré.'
                         : '🔵 Bleu (Hors ligne) : données officielles enregistrées localement.',
                     `• OCDE mensuel : ${dataset.meta.oecdMonthlyLive ? 'en direct' : 'relais intégré'}`,
                     `• OCDE annuel : ${dataset.meta.oecdAnnualLive ? 'en direct' : 'relais intégré'}`,
                     `• Banque Mondiale ICP : ${dataset.meta.worldBankLive ? 'en direct' : 'relais intégré'}`,
                     `• Taux spot FX : ${dataset.meta.fxLive ? 'en direct' : 'relais intégré'}`,
-                    'Cliquer pour ouvrir le portail officiel oecd.org',
+                    'Cliquer pour ouvrir oecd.org',
                   ].join('\n')}
+                  data-tooltip-tone={dataset.meta.status === 'live' ? 'green' : undefined}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2 py-1 text-[10.5px] text-[#9AA5B4] transition-colors hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
                 >
                   <span
@@ -1152,6 +1363,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setSelectedCountryCode(null)}
+                    data-tooltip={`Revenir à la moyenne mondiale pour ${refRecord.countryNameFr} (${refRecord.currencyCode}).`}
                     className={`pressable flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 ${
                       selectedTarget === null
                         ? 'border-[#D4AF5F]/50 bg-[#D4AF5F]/15 text-[#D4AF5F]'
@@ -1168,14 +1380,18 @@ export default function App() {
                       onClick={() =>
                         setSelectedCountryCode(globalSummary.topDestination!.countryCode)
                       }
-                      className={`pressable cursor-pointer rounded-md border px-2 py-1 font-mono tabular-nums ${
+                      data-tooltip={`Pouvoir d'achat le plus élevé : ${globalSummary.topDestination.countryNameFr} (${globalSummary.topDestination.currencyCode}). ${formatSignedPct(globalSummary.topDestination.pouvoirDeViePct)} vs ${refRecord.countryNameFr}.`}
+                      data-tooltip-tone="green"
+                      className={`pressable inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 ${
                         selectedTarget?.countryCode === globalSummary.topDestination.countryCode
                           ? 'border-[#2EC486]/60 bg-[#2EC486]/15 text-[#2EC486]'
                           : 'border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#2EC486]/40 hover:text-[#2EC486]'
                       }`}
                     >
-                      Max {getDisplayCode(globalSummary.topDestination, catalogScope)}{' '}
-                      {formatSignedPct(globalSummary.topDestination.pouvoirDeViePct)}
+                      <span>Meilleur · {globalSummary.topDestination.countryNameFr}</span>
+                      <span className="font-mono font-semibold tabular-nums text-[#2EC486]">
+                        {formatSignedPct(globalSummary.topDestination.pouvoirDeViePct)}
+                      </span>
                     </button>
                   )}
 
@@ -1185,15 +1401,19 @@ export default function App() {
                       onClick={() =>
                         setSelectedCountryCode(globalSummary.toughestDestination!.countryCode)
                       }
-                      className={`pressable cursor-pointer rounded-md border px-2 py-1 font-mono tabular-nums ${
+                      data-tooltip={`Destination la plus chère : ${globalSummary.toughestDestination.countryNameFr} (${globalSummary.toughestDestination.currencyCode}). ${formatSignedPct(globalSummary.toughestDestination.pouvoirDeViePct)} vs ${refRecord.countryNameFr}.`}
+                      data-tooltip-tone="red"
+                      className={`pressable inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 ${
                         selectedTarget?.countryCode ===
                         globalSummary.toughestDestination.countryCode
                           ? 'border-[#E5534B]/60 bg-[#E5534B]/15 text-[#F27972]'
                           : 'border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#E5534B]/40 hover:text-[#F27972]'
                       }`}
                     >
-                      Min {getDisplayCode(globalSummary.toughestDestination, catalogScope)}{' '}
-                      {formatSignedPct(globalSummary.toughestDestination.pouvoirDeViePct)}
+                      <span>Plus cher · {globalSummary.toughestDestination.countryNameFr}</span>
+                      <span className="font-mono font-semibold tabular-nums text-[#F27972]">
+                        {formatSignedPct(globalSummary.toughestDestination.pouvoirDeViePct)}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -1245,7 +1465,7 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            <div className="mt-1.5 flex items-center justify-between gap-4 text-[10px] text-[#9AA5B4]/80">
+            <div className="mt-1.5 hidden items-center justify-between gap-4 text-[10px] text-[#9AA5B4]/80 sm:flex">
               <span className="flex min-w-0 items-center gap-1.5 truncate">
                 <Sparkles className="h-3 w-3 shrink-0 text-[#D4AF5F]" />
                 <span className="truncate">Cliquez sur une devise pour orienter le globe</span>
@@ -1260,228 +1480,191 @@ export default function App() {
           aria-label="Classement comparatif des devises en parité de pouvoir d'achat et face au Bitcoin"
           className="flex min-h-0 w-full flex-col bg-[#11161F]/70 lg:w-[440px] xl:w-[480px]"
         >
-          {/* Top 7-Tab Mode Switch (2 clean rows: Pouvoir d'achat | Souveraineté & Expat) */}
-          <div className="space-y-1 border-b border-white/10 bg-[#0A0D12]/60 px-2 py-2">
+          {/* Top 7-Tab Mode Switch — Unified Calm Chrome with Single Vitruvian Gold Accent */}
+          <div
+            role="tablist"
+            aria-label="Modules d'analyse Vitruve"
+            className="space-y-1 border-b border-white/10 bg-[#0A0D12]/60 px-2 py-2"
+          >
             <div className="grid grid-cols-4 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'ppa') {
-                    soundEngine.playUiTick();
-                    setInflationPlaying(false);
-                    setPanelView('ppa');
-                  }
-                }}
-                className={`pressable cursor-pointer rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'ppa'
-                    ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
-                    : 'border border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
-                }`}
-              >
-                PPA
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'reality') {
-                    soundEngine.playRebase();
-                    setInflationPlaying(false);
-                    setPanelView('reality');
-                  }
-                }}
-                className={`pressable cursor-pointer rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'reality'
-                    ? 'bg-[#F3EFE6] text-[#0A0D12] shadow-sm'
-                    : 'border border-[#D4AF5F]/35 bg-[#D4AF5F]/12 text-[#E8C97A] hover:bg-[#D4AF5F]/22'
-                }`}
-              >
-                Réalité
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'inflation') {
-                    soundEngine.playRebase();
-                    setPanelView('inflation');
-                  }
-                }}
-                className={`pressable cursor-pointer rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'inflation'
-                    ? 'bg-[#E5534B] text-white shadow-sm'
-                    : 'border border-[#E5534B]/30 bg-[#E5534B]/10 text-[#F27972] hover:bg-[#E5534B]/20'
-                }`}
-              >
-                Érosion
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'commodities') {
-                    soundEngine.playRebase();
-                    setInflationPlaying(false);
-                    setPanelView('commodities');
-                  }
-                }}
-                className={`pressable cursor-pointer rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'commodities'
-                    ? 'bg-[#2EC486] text-[#0A0D12] shadow-sm'
-                    : 'border border-[#2EC486]/30 bg-[#2EC486]/10 text-[#2EC486] hover:bg-[#2EC486]/20'
-                }`}
-              >
-                Matières
-              </button>
+              {(
+                [
+                  { id: 'ppa', label: 'PPA' },
+                  { id: 'reality', label: 'Réalité' },
+                  { id: 'inflation', label: 'Érosion' },
+                  { id: 'commodities', label: 'Matières' },
+                ] as const
+              ).map((tab) => {
+                const active = panelView === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      if (panelView !== tab.id) {
+                        if (tab.id === 'ppa') soundEngine.playUiTick();
+                        else soundEngine.playRebase();
+                        if (tab.id !== 'inflation') setInflationPlaying(false);
+                        setPanelView(tab.id);
+                      }
+                    }}
+                    className={`pressable min-h-[32px] cursor-pointer rounded-lg px-2 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
+                        : 'border border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
             <div className="grid grid-cols-3 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'tax') {
-                    soundEngine.playRebase();
-                    setInflationPlaying(false);
-                    setPanelView('tax');
-                  }
-                }}
-                className={`pressable cursor-pointer rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'tax'
-                    ? 'bg-[#14B8A6] text-[#0A0D12] shadow-sm'
-                    : 'border border-[#14B8A6]/35 bg-[#14B8A6]/12 text-[#5EEAD4] hover:bg-[#14B8A6]/22'
-                }`}
-              >
-                Fiscalité
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'cbdc') {
-                    soundEngine.playRebase();
-                    setInflationPlaying(false);
-                    setPanelView('cbdc');
-                  }
-                }}
-                className={`pressable cursor-pointer rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'cbdc'
-                    ? 'bg-[#4F8FF7] text-white shadow-sm'
-                    : 'border border-[#4F8FF7]/35 bg-[#4F8FF7]/12 text-[#8AB8FF] hover:bg-[#4F8FF7]/22'
-                }`}
-              >
-                MNBC
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (panelView !== 'btc') {
-                    soundEngine.playRebase();
-                    setInflationPlaying(false);
-                    setPanelView('btc');
-                  }
-                }}
-                className={`pressable flex cursor-pointer items-center justify-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  panelView === 'btc'
-                    ? 'bg-[#F7931A] text-[#0A0D12] shadow-sm'
-                    : 'border border-[#F7931A]/30 bg-[#F7931A]/10 text-[#F7931A] hover:bg-[#F7931A]/20'
-                }`}
-              >
-                <span className="font-mono text-xs leading-none">₿</span>
-                <span>BTC</span>
-              </button>
+              {(
+                [
+                  { id: 'tax', label: 'Fiscalité' },
+                  { id: 'cbdc', label: 'MNBC' },
+                  { id: 'btc', label: '₿ BTC' },
+                ] as const
+              ).map((tab) => {
+                const active = panelView === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      if (panelView !== tab.id) {
+                        soundEngine.playRebase();
+                        setInflationPlaying(false);
+                        setPanelView(tab.id);
+                      }
+                    }}
+                    className={`pressable min-h-[32px] cursor-pointer rounded-lg px-2 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
+                        : 'border border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Scope Switch: Devises uniques (139) vs Tous les pays (200) */}
-          <div
-            className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#0A0D12]/40 px-3 py-1.5"
-            role="group"
-            aria-label="Périmètre mondial affiché"
-          >
-            <span className="flex items-center gap-1.5 text-[11px] text-[#9AA5B4]">
-              <Globe2 className="h-3.5 w-3.5 text-[#D4AF5F]" />
-              <span>Périmètre mondial</span>
-            </span>
-            <div className="flex items-center gap-1 rounded-lg bg-[#0A0D12] p-0.5 ring-1 ring-white/10">
-              <button
-                type="button"
-                aria-pressed={catalogScope === 'currencies'}
-                onClick={() => handleChangeCatalogScope('currencies')}
-                className={`pressable cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  catalogScope === 'currencies'
-                    ? 'bg-[#D4AF5F]/20 text-[#D4AF5F] ring-1 ring-[#D4AF5F]/45'
-                    : 'text-[#9AA5B4] hover:text-[#F3EFE6]'
-                }`}
-              >
-                Devises · <span className="font-mono tabular-nums">{currencyRecords.length}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={catalogScope === 'countries'}
-                onClick={() => handleChangeCatalogScope('countries')}
-                className={`pressable cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  catalogScope === 'countries'
-                    ? 'bg-[#D4AF5F]/20 text-[#D4AF5F] ring-1 ring-[#D4AF5F]/45'
-                    : 'text-[#9AA5B4] hover:text-[#F3EFE6]'
-                }`}
-              >
-                Tous les pays ·{' '}
-                <span className="font-mono tabular-nums">{dataset.records.length}</span>
-              </button>
+          {/* Scope Switch: Devises uniques vs Tous les pays (hidden on Matières where it has no effect) */}
+          {panelView !== 'commodities' && (
+            <div
+              className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#0A0D12]/40 px-3 py-1.5"
+              role="group"
+              aria-label="Périmètre mondial affiché"
+            >
+              <span className="flex items-center gap-1.5 text-[11px] text-[#9AA5B4]">
+                <Globe2 className="h-3.5 w-3.5 text-[#D4AF5F]" />
+                <span>Périmètre mondial</span>
+              </span>
+              <div className="flex items-center gap-1 rounded-lg bg-[#0A0D12] p-0.5 ring-1 ring-white/10">
+                <button
+                  type="button"
+                  aria-pressed={catalogScope === 'currencies'}
+                  onClick={() => handleChangeCatalogScope('currencies')}
+                  className={`pressable cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    catalogScope === 'currencies'
+                      ? 'bg-[#D4AF5F]/20 text-[#D4AF5F] ring-1 ring-[#D4AF5F]/45'
+                      : 'text-[#9AA5B4] hover:text-[#F3EFE6]'
+                  }`}
+                >
+                  Devises · <span className="font-mono tabular-nums">{currencyRecords.length}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={catalogScope === 'countries'}
+                  onClick={() => handleChangeCatalogScope('countries')}
+                  className={`pressable cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    catalogScope === 'countries'
+                      ? 'bg-[#D4AF5F]/20 text-[#D4AF5F] ring-1 ring-[#D4AF5F]/45'
+                      : 'text-[#9AA5B4] hover:text-[#F3EFE6]'
+                  }`}
+                >
+                  Tous les pays ·{' '}
+                  <span className="font-mono tabular-nums">{dataset.records.length}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {panelView === 'ppa' ? (
-            <>
-              <RankingPanel
-                refRecord={refRecord}
-                refAmount={refAmount}
-                catalogScope={catalogScope}
-                items={filteredRanked}
-                totalCount={allRanked.length}
-                countPlus10={globalSummary.countPlus10}
-                countPlus50={globalSummary.countPlus50}
-                avgPouvoirDeViePct={globalSummary.avgPouvoirDeViePct}
-                filter={filter}
-                onChangeFilter={(f) => {
-                  soundEngine.playUiTick();
-                  setFilter(f);
-                }}
-                taxFilter={taxFilter}
-                onChangeTaxFilter={(tf) => {
-                  soundEngine.playUiTick();
-                  setTaxFilter(tf);
-                }}
-                sort={sort}
-                onChangeSort={(s) => {
-                  soundEngine.playUiTick();
-                  setSort(s);
-                }}
-                search={search}
-                onChangeSearch={setSearch}
-                selectedCountryCode={selectedTarget?.countryCode ?? null}
-                onSelectCountry={handleSelectCountry}
-              />
-
+            <div className="flex min-h-0 flex-1 flex-col">
               <AnimatePresence mode="wait">
                 {selectedTarget && (
-                  <CurrencyDetailDrawer
-                    key={`${refRecord.countryCode}-${selectedTarget.countryCode}`}
-                    refRecord={refRecord}
-                    target={selectedTarget}
-                    targetMacro={macroDataset.byCountry[selectedTarget.countryCode]}
-                    targetTaxInfo={liveTaxCbdc.taxByCountry[selectedTarget.countryCode]}
-                    targetCbdcInfo={liveTaxCbdc.cbdcByCountry[selectedTarget.countryCode]}
-                    catalogScope={catalogScope}
-                    mood={getMoodFromScore(selectedTarget.pouvoirDeViePct)}
-                    budget={refAmount}
-                    onChangeBudget={handleChangeRefAmountPreset}
-                    onClose={() => {
-                      soundEngine.playUiTick();
-                      setSelectedCountryCode(null);
-                    }}
-                  />
+                  <div className="order-1 shrink-0 lg:order-2 lg:max-h-[48%] lg:overflow-y-auto">
+                    <CurrencyDetailDrawer
+                      key={`${refRecord.countryCode}-${selectedTarget.countryCode}`}
+                      refRecord={refRecord}
+                      target={selectedTarget}
+                      targetMacro={macroDataset.byCountry[selectedTarget.countryCode]}
+                      targetTaxInfo={liveTaxCbdc.taxByCountry[selectedTarget.countryCode]}
+                      targetCbdcInfo={liveTaxCbdc.cbdcByCountry[selectedTarget.countryCode]}
+                      catalogScope={catalogScope}
+                      mood={getMoodFromScore(selectedTarget.pouvoirDeViePct)}
+                      budget={refAmount}
+                      onChangeBudget={handleChangeRefAmountPreset}
+                      onClose={() => {
+                        soundEngine.playUiTick();
+                        setSelectedCountryCode(null);
+                      }}
+                    />
+                  </div>
                 )}
               </AnimatePresence>
-            </>
+
+              <div className="order-2 flex min-h-0 flex-1 flex-col lg:order-1">
+                <RankingPanel
+                  refRecord={refRecord}
+                  refAmount={refAmount}
+                  catalogScope={catalogScope}
+                  items={filteredRanked}
+                  totalCount={allRanked.length}
+                  countPlus10={globalSummary.countPlus10}
+                  countPlus50={globalSummary.countPlus50}
+                  avgPouvoirDeViePct={globalSummary.avgPouvoirDeViePct}
+                  filter={filter}
+                  onChangeFilter={(f) => {
+                    soundEngine.playUiTick();
+                    setFilter(f);
+                  }}
+                  taxFilter={taxFilter}
+                  onChangeTaxFilter={(tf) => {
+                    soundEngine.playUiTick();
+                    setTaxFilter(tf);
+                  }}
+                  sort={sort}
+                  onChangeSort={(s) => {
+                    soundEngine.playUiTick();
+                    setSort(s);
+                  }}
+                  search={search}
+                  onChangeSearch={setSearch}
+                  selectedCountryCode={selectedTarget?.countryCode ?? null}
+                  onSelectCountry={handleSelectCountry}
+                />
+              </div>
+            </div>
           ) : panelView === 'reality' ? (
             <RealityPanel
               refRecord={refRecord}
+              pairRecord={realityPairRecord}
+              availableRecords={visibleRecords}
+              onChangePairCountry={(cc) => {
+                setTelemetryMode('live');
+                soundEngine.playRebase();
+                setRealityPairCountryCode(cc);
+                setRealityHolding('pair');
+              }}
               refAmount={refAmount}
               holding={realityHolding}
               onChangeHolding={(h) => {
@@ -1495,6 +1678,7 @@ export default function App() {
                 setRealityPeriod(p);
               }}
               snapshot={realitySnapshot}
+              fxHistoryLive={cpiDataset.fxIsLive}
             />
           ) : panelView === 'inflation' ? (
             <InflationErosionPanel
@@ -1553,7 +1737,7 @@ export default function App() {
             />
           ) : panelView === 'tax' ? (
             <TaxPanel
-              records={dataset.records}
+              records={visibleRecords}
               catalogScope={catalogScope}
               liveTaxDataset={liveTaxCbdc}
               selectedCountryCode={taxSelectedCountryCode}
@@ -1621,6 +1805,8 @@ export default function App() {
         }}
         onSimulateUpdatePopup={handleSimulateUpdatePopup}
       />
+
+      <GlobalTooltipHost />
     </div>
   );
 }

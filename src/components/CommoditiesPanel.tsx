@@ -132,8 +132,8 @@ export function CommoditiesPanel({
           </div>
           {officialInflationPct !== null && period !== '1y' && (
             <div
-              title="IPC = Indice des Prix à la Consommation (chiffre officiel de l'inflation mesuré par l'État / Banque Mondiale)"
-              className="rounded-lg border border-white/10 bg-[#0A0D12]/80 px-2 py-1 text-right"
+              data-tooltip="IPC = Indice des Prix à la Consommation (inflation officielle mesurée par l'État / Banque Mondiale)."
+              className="cursor-help rounded-lg border border-white/10 bg-[#0A0D12]/80 px-2 py-1 text-right"
             >
               <div className="flex items-center justify-end gap-1 text-[9.5px] text-[#9AA5B4]">
                 <span>IPC officiel ({refRecord.countryNameFr})</span>

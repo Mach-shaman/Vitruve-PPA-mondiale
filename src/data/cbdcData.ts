@@ -227,6 +227,16 @@ const DIRECT_CBDC_DATA: Record<string, CountryCbdcInfo> = {
     summaryFr:
       'Après la phase 2 de l’e-HKD, priorité donnée à la MNBC de gros (Project Ensemble, règlements 24/7 HKEX) et à mBridge.',
   },
+  TWN: {
+    status: 'pilot',
+    scope: 'retail',
+    projectNameFr: 'Dollar taïwanais numérique (CBC)',
+    centralBankFr: 'Banque centrale de Taïwan (CBC)',
+    timelineFr: 'Prototype détail testé · Consultations publiques en cours',
+    targetBadge: 'Pilote actif',
+    summaryFr:
+      'La CBC a achevé ses prototypes techniques gros et détail (paiements hors ligne, portefeuilles plafonnés) et mène des consultations publiques sans date de lancement contraignante.',
+  },
   SGP: {
     status: 'pilot',
     scope: 'wholesale',

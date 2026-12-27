@@ -45,7 +45,7 @@ const OECD_QNA_G20_URL =
 const IMF_QNEA_URL =
   `https://api.imf.org/external/sdmx/2.1/data/QNEA/.B1GQ.Q.SA.XDC.Q?startPeriod=${CURRENT_YEAR - 2}-Q3`;
 
-const CACHE_KEY = 'vitruve_macro_regime_cache_v4';
+const CACHE_KEY = 'vitruve_macro_regime_cache_v5';
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const REQUEST_TIMEOUT_MS = 14_000;
 

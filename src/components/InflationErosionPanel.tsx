@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   Wallet,
+  X,
 } from 'lucide-react';
 import type {
   BtcMarketData,
@@ -122,8 +123,13 @@ export function InflationErosionPanel({
     const cleaned = raw.replace(/\s+/g, '').replace(',', '.');
     const parsed = Number(cleaned);
     if (Number.isFinite(parsed) && parsed > 0) {
-      onChangeAmount(Math.min(100_000_000, parsed / FRF_PER_EUR));
+      const cappedEur = Math.min(100_000_000, parsed / FRF_PER_EUR);
+      onChangeAmount(cappedEur);
     }
+  };
+
+  const handleFrancBlur = () => {
+    setFrancText(String(Math.round(amount * FRF_PER_EUR)));
   };
 
   const handleFrancPreset = (frf: number) => {
@@ -250,7 +256,7 @@ export function InflationErosionPanel({
                 onClick={() => setIpcHelpOpen((prev) => !prev)}
                 aria-expanded={ipcHelpOpen}
                 aria-label="Comprendre l'IPC et le pouvoir d'achat réel"
-                title="Qu'est-ce que l'IPC ?"
+                data-tooltip="Qu'est-ce que l'IPC ?"
                 className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   ipcHelpOpen
                     ? 'bg-[#E5534B]/25 text-[#F27972]'
@@ -288,8 +294,8 @@ export function InflationErosionPanel({
                 </p>
                 <p>
                   <strong className="font-mono text-[#2EC486]">Pouvoir d&apos;achat réel</strong> :
-                  valeur de ton épargne une fois l&apos;inflation déduite (ce que tu peux vraiment
-                  acheter en biens aujourd&apos;hui).
+                  valeur de votre épargne une fois l&apos;inflation déduite (ce que vous pouvez
+                  vraiment acheter en biens aujourd&apos;hui).
                 </p>
               </div>
             </motion.div>
@@ -340,6 +346,13 @@ export function InflationErosionPanel({
                     inputMode="decimal"
                     value={francText}
                     onChange={(e) => handleFrancTextChange(e.target.value)}
+                    onBlur={handleFrancBlur}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        handleFrancBlur();
+                        e.currentTarget.blur();
+                      }
+                    }}
                     aria-label="Montant d'épargne en anciens Francs (FRF)"
                     className="w-24 bg-transparent text-right font-mono text-xs font-semibold tabular-nums text-[#F3EFE6] focus:outline-none"
                   />
@@ -396,6 +409,7 @@ export function InflationErosionPanel({
                 <button
                   key={preset.year}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     onChangeStartYear(preset.year);
                     onChangePlaybackYear(null);
@@ -405,7 +419,7 @@ export function InflationErosionPanel({
                       ? 'bg-[#E5534B] text-white shadow-sm'
                       : 'border border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#E5534B]/45 hover:text-[#F3EFE6]'
                   }`}
-                  title={preset.sub || `Année ${preset.year}`}
+                  data-tooltip={preset.sub || `Année ${preset.year}`}
                 >
                   {preset.label}
                 </button>
@@ -423,7 +437,7 @@ export function InflationErosionPanel({
                   ? 'bg-[#D4AF5F] text-[#0A0D12]'
                   : 'border border-[#D4AF5F]/45 bg-[#D4AF5F]/14 text-[#D4AF5F] hover:bg-[#D4AF5F]/24'
               }`}
-              title="Animer l'érosion année par année sur Vitruve 3D"
+              data-tooltip="Animer l'érosion année par année sur Vitruve 3D"
             >
               {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               <span>{isPlaying ? 'Pause' : `Animer ${startYear}→25`}</span>
@@ -478,7 +492,11 @@ export function InflationErosionPanel({
         <div className="space-y-3 px-4 py-3">
           {/* 3 Double-Reading Metrics */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-[#E5534B]/35 bg-[#E5534B]/10 p-2.5">
+            <div
+              data-tooltip={`Part grignotée par l'IPC sur ${formatMoney(amount, activeRecord.symbol)} laissés à 0 % (${analysis.startYear}→${analysis.activeYear}) : ${formatSignedPct(activePt.cashRealChangePct)}.`}
+              data-tooltip-tone="red"
+              className="cursor-help rounded-xl border border-[#E5534B]/35 bg-[#E5534B]/10 p-2.5"
+            >
               <div className="text-[10px] text-[#F27972]">Mangé (Cash)</div>
               <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[#F27972]">
                 {formatSignedPct(activePt.cashRealChangePct)}
@@ -488,7 +506,10 @@ export function InflationErosionPanel({
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5">
+            <div
+              data-tooltip={`Pouvoir d'achat réel qu'il reste en ${analysis.activeYear} de vos ${formatMoney(amount, activeRecord.symbol)} de ${analysis.startYear}.`}
+              className="cursor-help rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5"
+            >
               <div className="text-[10px] text-[#9AA5B4]">Pouvoir restant</div>
               <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[#F3EFE6]">
                 {formatMoney(activePt.cashRealValue, activeRecord.symbol)}
@@ -500,7 +521,10 @@ export function InflationErosionPanel({
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5">
+            <div
+              data-tooltip={`Somme nécessaire en ${analysis.activeYear} pour acheter le même panier qui coûtait ${formatMoney(amount, activeRecord.symbol)} en ${analysis.startYear} (+${activePt.cumulativeInflationPct.toFixed(1).replace('.', ',')}% prix IPC).`}
+              className="cursor-help rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5"
+            >
               <div className="text-[10px] text-[#9AA5B4]">Même panier</div>
               <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[#D4AF5F]">
                 {formatMoney(activePt.neededEquivalentAmount, activeRecord.symbol)}
@@ -863,8 +887,18 @@ export function InflationErosionPanel({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="France, Suisse, Japon, Turquie, Vietnam…"
             aria-label="Filtrer les pays par érosion d'inflation"
-            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-3 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#E5534B]/55 focus:outline-none"
+            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-7 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/80 focus:border-[#E5534B]/55 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Effacer la recherche d'érosion"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-[#9AA5B4] hover:text-[#F3EFE6]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
 
         <ul className="mt-2 space-y-1" role="list">

@@ -58,7 +58,7 @@ const FATCA_ORIGIN = new Set<string>(['USA', 'PRI', 'GUM', 'VIR', 'ASM', 'MNP'])
  * (Financial institutions report directly to IRS under IGA framework).
  */
 const FATCA_IGA2 = new Set<string>([
-  'AUT', 'BMU', 'CHL', 'HKG', 'JPN', 'MAC', 'MDA', 'SMR', 'IRQ', 'NIC', 'PRY',
+  'AUT', 'BMU', 'CHL', 'HKG', 'JPN', 'MAC', 'MDA', 'SMR', 'IRQ', 'NIC', 'PRY', 'TWN',
 ]);
 
 /**
@@ -98,6 +98,9 @@ export function getCountryTaxTransparency(countryCode: string): CountryTaxTransp
   } else if (code === 'USA') {
     crs = 'none';
     crsNoteFr = "Non signataire CRS (les USA appliquent FATCA à la place)";
+  } else if (code === 'TWN') {
+    crs = 'none';
+    crsNoteFr = "CRS bilatéral limité (Japon, Australie, UK) · hors échange automatique UE/France";
   }
 
   let fatca: FatcaStatus = 'none';

@@ -82,6 +82,7 @@ const COUNTRY_IN_FR: Record<string, string> = {
   TKM: 'au Turkménistan',
   KGZ: 'au Kirghizistan',
   MAC: 'à Macao',
+  TWN: 'à Taïwan',
   BRN: 'au Brunei',
   BTN: 'au Bhoutan',
   BHS: 'aux Bahamas',

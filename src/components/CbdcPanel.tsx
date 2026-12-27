@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Coins, HelpCircle, Search, ShieldAlert } from 'lucide-react';
+import { CalendarClock, Coins, HelpCircle, Search, ShieldAlert, X } from 'lucide-react';
 import type {
   CatalogScope,
   CbdcStatus,
@@ -112,7 +112,7 @@ export function CbdcPanel({
               type="button"
               onClick={() => setHelpOpen((prev) => !prev)}
               aria-expanded={helpOpen}
-              title="C'est quoi une MNBC (CBDC) ?"
+              data-tooltip="C'est quoi une MNBC (CBDC) ?"
               className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#9AA5B4] hover:text-[#D4AF5F]"
             >
               <HelpCircle className="h-3.5 w-3.5" />
@@ -153,10 +153,10 @@ export function CbdcPanel({
         <div className="mt-2.5 grid grid-cols-4 gap-1.5">
           {(
             [
-              { id: 'launched' as CbdcFilter, label: 'Lancées', count: counts.launched, color: '#F27972' },
-              { id: 'pilot' as CbdcFilter, label: 'Pilotes', count: counts.pilot, color: '#F7B955' },
-              { id: 'development' as CbdcFilter, label: 'En projet', count: counts.development, color: '#8AB8FF' },
-              { id: 'cancelled' as CbdcFilter, label: 'Interdites', count: counts.cancelled, color: '#2EC486' },
+              { id: 'launched' as CbdcFilter, label: 'Lancées', count: counts.launched, colorClass: 'text-[#F27972]' },
+              { id: 'pilot' as CbdcFilter, label: 'Pilotes', count: counts.pilot, colorClass: 'text-[#F7B955]' },
+              { id: 'development' as CbdcFilter, label: 'En projet', count: counts.development, colorClass: 'text-[#8AB8FF]' },
+              { id: 'cancelled' as CbdcFilter, label: 'Interdites', count: counts.cancelled, colorClass: 'text-[#2EC486]' },
             ] as const
           ).map((tile) => {
             const active = filter === tile.id;
@@ -164,6 +164,7 @@ export function CbdcPanel({
               <button
                 key={tile.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFilter((prev) => (prev === tile.id ? 'all' : tile.id))}
                 className={`pressable cursor-pointer rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
@@ -172,10 +173,7 @@ export function CbdcPanel({
                 }`}
               >
                 <div className="text-[10px] text-[#9AA5B4]">{tile.label}</div>
-                <div
-                  className="mt-0.5 font-mono text-base font-bold tabular-nums"
-                  style={{ color: tile.color }}
-                >
+                <div className={`mt-0.5 font-mono text-base font-bold tabular-nums ${tile.colorClass}`}>
                   {tile.count}
                 </div>
               </button>
@@ -184,13 +182,14 @@ export function CbdcPanel({
         </div>
 
         {/* Filter pills */}
-        <div className="mt-2.5 flex flex-wrap gap-1">
+        <div className="mt-2.5 flex flex-wrap gap-1" role="group" aria-label="Filtrer par statut MNBC">
           {FILTER_CHIPS.map((chip) => {
             const active = filter === chip.id;
             return (
               <button
                 key={chip.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFilter(chip.id)}
                 className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors ${
                   active
@@ -212,17 +211,38 @@ export function CbdcPanel({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher France, Euro, 2029, e-CNY, USA, Drex…"
-            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-3 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#D4AF5F]/55 focus:outline-none"
+            aria-label="Rechercher un pays ou projet MNBC"
+            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-7 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/80 focus:border-[#D4AF5F]/55 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Effacer la recherche MNBC"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-[#9AA5B4] hover:text-[#F3EFE6]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Scrollable Country MNBC Cards */}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5">
+      <div className="max-h-[62vh] min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5 lg:max-h-none">
         {filtered.length === 0 ? (
-          <div className="rounded-xl border border-white/10 bg-[#0A0D12]/60 p-6 text-center text-xs text-[#9AA5B4]">
+          <div className="rounded-xl border border-dashed border-white/15 bg-[#0A0D12]/60 p-6 text-center text-xs text-[#9AA5B4]">
             <ShieldAlert className="mx-auto mb-2 h-5 w-5 text-[#D4AF5F]" />
-            Aucun pays trouvé pour ce filtre ou cette recherche.
+            <p>Aucun pays trouvé pour ce filtre ou cette recherche.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFilter('all');
+                setSearch('');
+              }}
+              className="pressable mt-3 cursor-pointer rounded-lg border border-[#D4AF5F]/45 bg-[#D4AF5F]/15 px-3 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
+            >
+              Réinitialiser les filtres
+            </button>
           </div>
         ) : (
           filtered.map(({ record, cbdc }) => {

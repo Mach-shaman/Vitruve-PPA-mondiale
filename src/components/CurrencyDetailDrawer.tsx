@@ -128,7 +128,7 @@ export function CurrencyDetailDrawer({
       exit={{ opacity: 0, y: 10, scale: 0.98 }}
       transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       aria-label={`Détail comparatif ${refRecord.currencyCode} vers ${target.currencyCode}`}
-      className="border-t border-[#D4AF5F]/25 bg-[#11161F] px-4 py-3"
+      className="border-b border-[#D4AF5F]/25 bg-[#11161F] px-4 py-3 lg:border-b-0 lg:border-t"
     >
       {/* Header row */}
       <div className="flex items-start justify-between gap-3">
@@ -305,7 +305,7 @@ export function CurrencyDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setSdrHelpOpen((prev) => !prev)}
-                    title="C'est quoi les DTS ?"
+                    data-tooltip="C'est quoi les DTS ?"
                     aria-label="Explication des DTS (Droits de Tirage Spéciaux)"
                     className="ml-0.5 inline-flex cursor-pointer items-center text-[#9AA5B4] hover:text-[#D4AF5F]"
                   >

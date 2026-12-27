@@ -160,13 +160,23 @@ export function BtcComparisonPanel({
             onChange={(e) => onChangeSearch(e.target.value)}
             placeholder="Filtrer une devise face au BTC…"
             aria-label="Filtrer les devises face au Bitcoin"
-            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-3 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/60 focus:border-[#F7931A]/55 focus:outline-none"
+            className="w-full rounded-lg border border-white/10 bg-[#0A0D12]/80 py-1.5 pl-8 pr-7 text-xs text-[#F3EFE6] placeholder:text-[#9AA5B4]/80 focus:border-[#F7931A]/55 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => onChangeSearch('')}
+              aria-label="Effacer le filtre BTC"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-[#9AA5B4] hover:text-[#F3EFE6]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Scrollable BTC Ranking List */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
+      <div className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none">
         <ul className="space-y-1.5" role="list">
           {items.map((item) => {
             const isSelected = item.record.countryCode === selectedCountryCode;

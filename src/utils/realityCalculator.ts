@@ -4,16 +4,21 @@ import type {
   RealityHolding,
   RealityPeriod,
 } from '../types/ppa';
-import type { CpiDatasetByCountry } from '../services/inflationService';
-import { EUR_PER_USD_HISTORY, GOLD_USD_PER_OZ } from '../data/inflationHistory';
+import {
+  getHistoricalFxPerUsd,
+  hasHistoricalFxCoverage,
+  type CpiDatasetByCountry,
+  type FxHistoryByCountry,
+} from '../services/inflationService';
+import { GOLD_USD_PER_OZ } from '../data/inflationHistory';
 
 export interface RealityBasketBreakdown {
-  id: 'cpi' | 'food' | 'energy' | 'metals' | 'gold' | 'fiat';
+  id: 'cpi' | 'food' | 'energy' | 'metals' | 'gold' | 'fiat' | 'pair';
   labelFr: string;
   weightLabel?: string;
-  /** Price rise (%) of this basket in fiat terms */
+  /** Price rise (%) of this basket in reference currency terms */
   priceRisePct: number;
-  /** True purchasing power change (%) of the selected holding (Fiat OR Gold) against this basket */
+  /** True purchasing power change (%) of the selected holding (Fiat, Pair, OR Gold) against this basket */
   holdingPowerChangePct: number;
   /** Equivalent real value of `refAmount` against this basket */
   holdingRealValue: number;
@@ -24,12 +29,15 @@ export interface RealityCurvePoint {
   /** Base 100 = initial real purchasing power against General Inflation */
   fiatRealIndex: number;
   goldRealIndex: number;
+  pairRealIndex: number | null;
 }
 
 export interface RealitySnapshot {
   period: RealityPeriod;
   latestYear: number;
-  /** Official CPI cumulative rise (%) */
+  hasExactFxHistory: boolean;
+  hasExactPairFxHistory: boolean;
+  /** Official CPI cumulative rise (%) in reference country */
   officialCpiRisePct: number;
   /** General Inflation composite rise (%) = 40% CPI + 25% Food + 20% Energy + 15% Metals */
   generalInflationRisePct: number;
@@ -50,9 +58,24 @@ export interface RealitySnapshot {
   /** Gold true purchasing power against Official CPI */
   goldTrueValueCpi: number;
   goldPowerChangeCpiPct: number;
+  /** Target currency pair comparison (e.g. EUR -> CHF, EUR -> JPY, etc.) */
+  pairRecord: CurrencyPpaRecord | null;
+  pairUnitsBought: number;
+  pairCrossRateStart: number;
+  pairCrossRateNow: number;
+  pairNominalValueToday: number;
+  pairNominalChangePct: number;
+  pairTrueValueGeneral: number;
+  pairPowerChangeGeneralPct: number;
+  pairTrueValueCpi: number;
+  pairPowerChangeCpiPct: number;
+  /** Local inflation inside the target pair country itself */
+  pairLocalOfficialCpiRisePct: number | null;
+  pairLocalGeneralInflationRisePct: number | null;
+  pairLocalPowerChangeGeneralPct: number | null;
   /** Active holding breakdown by real-world basket */
   baskets: RealityBasketBreakdown[];
-  /** Year-by-year trajectory (base 100) for Fiat vs Gold vs General Inflation */
+  /** Year-by-year trajectory (base 100) for Fiat vs Pair vs Gold vs General Inflation */
   curve: RealityCurvePoint[];
 }
 
@@ -74,26 +97,18 @@ function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-function getYearlyFxFactor(year: number, record: CurrencyPpaRecord): number {
-  if (record.currencyCode === 'USD') return 1;
-  if (record.currencyCode === 'EUR') {
-    if (year >= 2026) return record.liveFxPerUsd;
-    return EUR_PER_USD_HISTORY[year] ?? record.liveFxPerUsd;
-  }
-  return record.liveFxPerUsd;
-}
-
 function getGoldPriceLocal(
   year: number,
   record: CurrencyPpaRecord,
   liveGoldUsd: number,
   latestYear: number,
+  fxByCountry?: FxHistoryByCountry,
 ): number {
   const usdPrice =
     year >= latestYear
       ? liveGoldUsd
       : (GOLD_USD_PER_OZ[Math.min(2025, Math.max(1999, year))] ?? liveGoldUsd);
-  return usdPrice * getYearlyFxFactor(year, record);
+  return usdPrice * getHistoricalFxPerUsd(year, record, fxByCountry, latestYear);
 }
 
 function getCommodityIndexAtYear(
@@ -136,15 +151,33 @@ function getCpiAtYear(
 
 export function computeRealitySnapshot(params: {
   record: CurrencyPpaRecord;
+  pairRecord?: CurrencyPpaRecord | null;
   cpiByCountry: CpiDatasetByCountry;
+  fxByCountry?: FxHistoryByCountry;
   commodities: CommoditiesDataset;
   refAmount: number;
   period: RealityPeriod;
   holding: RealityHolding;
 }): RealitySnapshot {
-  const { record, cpiByCountry, commodities, refAmount, period, holding } = params;
+  const {
+    record,
+    pairRecord = null,
+    cpiByCountry,
+    fxByCountry,
+    commodities,
+    refAmount,
+    period,
+    holding,
+  } = params;
   const safeAmount = Math.max(1, refAmount);
   const latestYear = Math.max(2026, Number(commodities.latestPeriod.slice(0, 4)) || 2026);
+  const effectivePair =
+    pairRecord && pairRecord.countryCode !== record.countryCode ? pairRecord : null;
+
+  const hasExactFxHistory = hasHistoricalFxCoverage(record, fxByCountry);
+  const hasExactPairFxHistory = effectivePair
+    ? hasHistoricalFxCoverage(effectivePair, fxByCountry)
+    : false;
 
   // Use country CPI if available, else fallback to France/USA CPI so Reality always works cleanly
   const cpiSeries =
@@ -156,22 +189,25 @@ export function computeRealitySnapshot(params: {
   const cpiNow = getCpiAtYear(cpiSeries, latestYear) ?? cpiStart;
   const cpiFactor = cpiStart > 0 ? cpiNow / cpiStart : 1;
 
-  // Convert USD commodity indices into reference currency drift (for EUR we have exact historical EUR/USD!)
-  const fxStart = getYearlyFxFactor(period, record);
-  const fxNow = getYearlyFxFactor(latestYear, record);
+  // Exact historical FX drift for reference currency vs USD (1999 -> 2026)
+  const fxStart = getHistoricalFxPerUsd(period, record, fxByCountry, latestYear);
+  const fxNow = getHistoricalFxPerUsd(latestYear, record, fxByCountry, latestYear);
   const fxDrift = fxStart > 0 ? fxNow / fxStart : 1;
 
   const foodStart = getCommodityIndexAtYear(commodities, 'PFOOD', period, latestYear);
   const foodNow = getCommodityIndexAtYear(commodities, 'PFOOD', latestYear, latestYear);
-  const foodFactor = foodStart > 0 ? (foodNow / foodStart) * fxDrift : 1;
+  const foodUsdRatio = foodStart > 0 ? foodNow / foodStart : 1;
+  const foodFactor = foodUsdRatio * fxDrift;
 
   const energyStart = getCommodityIndexAtYear(commodities, 'PNRG', period, latestYear);
   const energyNow = getCommodityIndexAtYear(commodities, 'PNRG', latestYear, latestYear);
-  const energyFactor = energyStart > 0 ? (energyNow / energyStart) * fxDrift : 1;
+  const energyUsdRatio = energyStart > 0 ? energyNow / energyStart : 1;
+  const energyFactor = energyUsdRatio * fxDrift;
 
   const metalsStart = getCommodityIndexAtYear(commodities, 'PMETA', period, latestYear);
   const metalsNow = getCommodityIndexAtYear(commodities, 'PMETA', latestYear, latestYear);
-  const metalsFactor = metalsStart > 0 ? (metalsNow / metalsStart) * fxDrift : 1;
+  const metalsUsdRatio = metalsStart > 0 ? metalsNow / metalsStart : 1;
+  const metalsFactor = metalsUsdRatio * fxDrift;
 
   // General Inflation composite factor (1.0 at start year)
   const generalFactor =
@@ -189,9 +225,21 @@ export function computeRealitySnapshot(params: {
   const fiatTrueValueCpi = round2(safeAmount / cpiFactor);
   const fiatPowerChangeCpiPct = round1((1 / cpiFactor - 1) * 100);
 
-  // Gold purchasing power
-  const goldStartLocal = getGoldPriceLocal(period, record, commodities.goldSpotUsd, latestYear);
-  const goldNowLocal = getGoldPriceLocal(latestYear, record, commodities.goldSpotUsd, latestYear);
+  // Gold purchasing power (using exact historical FX for this currency!)
+  const goldStartLocal = getGoldPriceLocal(
+    period,
+    record,
+    commodities.goldSpotUsd,
+    latestYear,
+    fxByCountry,
+  );
+  const goldNowLocal = getGoldPriceLocal(
+    latestYear,
+    record,
+    commodities.goldSpotUsd,
+    latestYear,
+    fxByCountry,
+  );
   const goldFactor = goldStartLocal > 0 ? goldNowLocal / goldStartLocal : 1;
 
   const goldOuncesBought = goldStartLocal > 0 ? safeAmount / goldStartLocal : 0;
@@ -204,8 +252,67 @@ export function computeRealitySnapshot(params: {
   const goldTrueValueCpi = round2(goldNominalValueToday / cpiFactor);
   const goldPowerChangeCpiPct = round1((goldFactor / cpiFactor - 1) * 100);
 
-  // Build transparent basket-by-basket breakdown for the active holding (Fiat or Gold)
-  const holdingNominalFactor = holding === 'gold' ? goldFactor : 1;
+  // Target Currency Pair comparison (e.g. holding CHF / USD / JPY instead of EUR from `period` to `latestYear`)
+  let pairUnitsBought = safeAmount;
+  let pairCrossRateStart = 1;
+  let pairCrossRateNow = 1;
+  let pairNominalFactor = 1;
+  let pairNominalValueToday = safeAmount;
+  let pairNominalChangePct = 0;
+  let pairTrueValueGeneral = fiatTrueValueGeneral;
+  let pairPowerChangeGeneralPct = fiatPowerChangeGeneralPct;
+  let pairTrueValueCpi = fiatTrueValueCpi;
+  let pairPowerChangeCpiPct = fiatPowerChangeCpiPct;
+  let pairLocalOfficialCpiRisePct: number | null = null;
+  let pairLocalGeneralInflationRisePct: number | null = null;
+  let pairLocalPowerChangeGeneralPct: number | null = null;
+
+  let pairFxStart = 1;
+  if (effectivePair) {
+    pairFxStart = getHistoricalFxPerUsd(period, effectivePair, fxByCountry, latestYear);
+    const pairFxNow = getHistoricalFxPerUsd(latestYear, effectivePair, fxByCountry, latestYear);
+
+    // Cross rate = pair currency units per 1 unit of reference currency
+    pairCrossRateStart = fxStart > 0 ? pairFxStart / fxStart : 1;
+    pairCrossRateNow = fxNow > 0 ? pairFxNow / fxNow : 1;
+
+    pairUnitsBought = safeAmount * pairCrossRateStart;
+    pairNominalFactor = pairCrossRateNow > 0 ? pairCrossRateStart / pairCrossRateNow : 1;
+    pairNominalValueToday = round2(safeAmount * pairNominalFactor);
+    pairNominalChangePct = round1((pairNominalFactor - 1) * 100);
+
+    pairTrueValueGeneral = round2(pairNominalValueToday / generalFactor);
+    pairPowerChangeGeneralPct = round1((pairNominalFactor / generalFactor - 1) * 100);
+    pairTrueValueCpi = round2(pairNominalValueToday / cpiFactor);
+    pairPowerChangeCpiPct = round1((pairNominalFactor / cpiFactor - 1) * 100);
+
+    // Also compute local inflation inside the target pair's own country
+    const pairCpiSeries = cpiByCountry[effectivePair.countryCode];
+    const pCpiStart = getCpiAtYear(pairCpiSeries, period);
+    const pCpiNow = getCpiAtYear(pairCpiSeries, latestYear);
+    const pairFxDrift = pairFxStart > 0 ? pairFxNow / pairFxStart : 1;
+    if (pCpiStart && pCpiNow && pCpiStart > 0) {
+      const pCpiFactor = pCpiNow / pCpiStart;
+      const pGeneralFactor =
+        GENERAL_INFLATION_WEIGHTS.cpi * pCpiFactor +
+        GENERAL_INFLATION_WEIGHTS.food * (foodUsdRatio * pairFxDrift) +
+        GENERAL_INFLATION_WEIGHTS.energy * (energyUsdRatio * pairFxDrift) +
+        GENERAL_INFLATION_WEIGHTS.metals * (metalsUsdRatio * pairFxDrift);
+      pairLocalOfficialCpiRisePct = round1((pCpiFactor - 1) * 100);
+      pairLocalGeneralInflationRisePct = round1((pGeneralFactor - 1) * 100);
+      pairLocalPowerChangeGeneralPct = round1((1 / pGeneralFactor - 1) * 100);
+    }
+  }
+
+  // Build transparent basket-by-basket breakdown for the active holding (Fiat, Pair, or Gold)
+  const effectiveHolding: RealityHolding =
+    holding === 'pair' && !effectivePair ? 'fiat' : holding;
+  const holdingNominalFactor =
+    effectiveHolding === 'gold'
+      ? goldFactor
+      : effectiveHolding === 'pair'
+        ? pairNominalFactor
+        : 1;
 
   const makeBasket = (
     id: RealityBasketBreakdown['id'],
@@ -225,20 +332,44 @@ export function computeRealitySnapshot(params: {
   };
 
   const baskets: RealityBasketBreakdown[] = [
-    makeBasket('cpi', 'Panier officiel (IPC)', cpiFactor, '40%'),
+    makeBasket('cpi', `Panier officiel · ${record.countryNameFr} (IPC)`, cpiFactor, '40%'),
     makeBasket('food', 'Alimentation (FMI)', foodFactor, '25%'),
     makeBasket('energy', 'Énergie (Pétrole & Gaz)', energyFactor, '20%'),
     makeBasket('metals', 'Métaux (Cuivre, Alu…)', metalsFactor, '15%'),
-    holding === 'fiat'
-      ? makeBasket('gold', 'Face à l’Or physique', goldFactor)
-      : makeBasket('fiat', `Face à ${record.currencyCode} (Cash)`, 1),
   ];
+
+  if (effectiveHolding === 'fiat') {
+    if (effectivePair) {
+      baskets.push(
+        makeBasket(
+          'pair',
+          `Face à ${effectivePair.currencyCode} (${effectivePair.countryNameFr})`,
+          pairNominalFactor,
+        ),
+      );
+    }
+    baskets.push(makeBasket('gold', 'Face à l’Or physique', goldFactor));
+  } else if (effectiveHolding === 'pair') {
+    baskets.push(makeBasket('fiat', `Face à ${record.currencyCode} (Cash)`, 1));
+    baskets.push(makeBasket('gold', 'Face à l’Or physique', goldFactor));
+  } else {
+    baskets.push(makeBasket('fiat', `Face à ${record.currencyCode} (Cash)`, 1));
+    if (effectivePair) {
+      baskets.push(
+        makeBasket(
+          'pair',
+          `Face à ${effectivePair.currencyCode} (${effectivePair.countryNameFr})`,
+          pairNominalFactor,
+        ),
+      );
+    }
+  }
 
   // Year-by-year curve (base 100 = initial real purchasing power against General Inflation)
   const curve: RealityCurvePoint[] = [];
   for (let yr = period; yr <= latestYear; yr += 1) {
     const cY = getCpiAtYear(cpiSeries, yr) ?? cpiStart;
-    const fxY = getYearlyFxFactor(yr, record);
+    const fxY = getHistoricalFxPerUsd(yr, record, fxByCountry, latestYear);
     const fxD = fxStart > 0 ? fxY / fxStart : 1;
 
     const fY =
@@ -258,18 +389,31 @@ export function computeRealitySnapshot(params: {
       GENERAL_INFLATION_WEIGHTS.energy * eY +
       GENERAL_INFLATION_WEIGHTS.metals * mY;
 
-    const gY = getGoldPriceLocal(yr, record, commodities.goldSpotUsd, latestYear) / Math.max(goldStartLocal, 0.01);
+    const gY =
+      getGoldPriceLocal(yr, record, commodities.goldSpotUsd, latestYear, fxByCountry) /
+      Math.max(goldStartLocal, 0.01);
+
+    let pairRealIndex: number | null = null;
+    if (effectivePair) {
+      const pFxY = getHistoricalFxPerUsd(yr, effectivePair, fxByCountry, latestYear);
+      const crossY = fxY > 0 ? pFxY / fxY : 1;
+      const pNomY = crossY > 0 ? pairCrossRateStart / crossY : 1;
+      pairRealIndex = round1((100 * pNomY) / Math.max(genY, 0.01));
+    }
 
     curve.push({
       year: yr,
       fiatRealIndex: round1(100 / Math.max(genY, 0.01)),
       goldRealIndex: round1((100 * gY) / Math.max(genY, 0.01)),
+      pairRealIndex,
     });
   }
 
   return {
     period,
     latestYear,
+    hasExactFxHistory,
+    hasExactPairFxHistory,
     officialCpiRisePct,
     generalInflationRisePct,
     fiatTrueValueGeneral,
@@ -284,6 +428,19 @@ export function computeRealitySnapshot(params: {
     goldPowerChangeGeneralPct,
     goldTrueValueCpi,
     goldPowerChangeCpiPct,
+    pairRecord: effectivePair,
+    pairUnitsBought,
+    pairCrossRateStart,
+    pairCrossRateNow,
+    pairNominalValueToday,
+    pairNominalChangePct,
+    pairTrueValueGeneral,
+    pairPowerChangeGeneralPct,
+    pairTrueValueCpi,
+    pairPowerChangeCpiPct,
+    pairLocalOfficialCpiRisePct,
+    pairLocalGeneralInflationRisePct,
+    pairLocalPowerChangeGeneralPct,
     baskets,
     curve,
   };

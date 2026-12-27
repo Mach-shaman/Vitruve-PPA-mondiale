@@ -68,6 +68,7 @@ export const COUNTRY_COORDS: Record<string, readonly [lat: number, lon: number]>
   JPN: [36.2, 138.3],
   KOR: [36.5, 127.8],
   CHN: [35.9, 104.2],
+  TWN: [23.7, 121.0],
   HKG: [22.3, 114.2],
   MAC: [22.2, 113.5],
   SGP: [1.35, 103.8],

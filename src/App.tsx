@@ -67,6 +67,8 @@ import { computeRealitySnapshot } from './utils/realityCalculator';
 import { getCountryLatLon } from './data/countryCoords';
 import { getCountryCbdcInfo } from './data/cbdcData';
 import { getCountryTaxInfo } from './data/globalTaxData';
+import { getShortStayVisaRule } from './data/passportMatrix';
+import { getCountryVisaProfile } from './data/visaData';
 import {
   matchesTaxTransparencyFilter,
   type TaxTransparencyFilter,
@@ -79,6 +81,7 @@ import { BtcComparisonPanel } from './components/BtcComparisonPanel';
 import { InflationErosionPanel } from './components/InflationErosionPanel';
 import { CommoditiesPanel } from './components/CommoditiesPanel';
 import { TaxPanel } from './components/TaxPanel';
+import { VisasPanel } from './components/VisasPanel';
 import { CbdcPanel } from './components/CbdcPanel';
 import { CurrencyDetailDrawer } from './components/CurrencyDetailDrawer';
 import { MethodModal } from './components/MethodModal';
@@ -154,6 +157,7 @@ export default function App() {
   const [realityPeriod, setRealityPeriod] = useState<RealityPeriod>(1999);
   const [realityPairCountryCode, setRealityPairCountryCode] = useState<string>('CHE');
   const [taxSelectedCountryCode, setTaxSelectedCountryCode] = useState<string>('ARE');
+  const [visaSelectedCountryCode, setVisaSelectedCountryCode] = useState<string>('THA');
   const [cbdcSelectedCountryCode, setCbdcSelectedCountryCode] = useState<string>('FRA');
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('vitruve');
@@ -688,6 +692,21 @@ export default function App() {
         soundEngine.playRebase();
         return;
       }
+      if (panelView === 'tax') {
+        setTaxSelectedCountryCode(countryCode);
+        soundEngine.playUiTick();
+        return;
+      }
+      if (panelView === 'visas') {
+        setVisaSelectedCountryCode(countryCode);
+        soundEngine.playUiTick();
+        return;
+      }
+      if (panelView === 'cbdc') {
+        setCbdcSelectedCountryCode(countryCode);
+        soundEngine.playUiTick();
+        return;
+      }
       if (panelView === 'btc') {
         const btcItem = btcComparisons.find((i) => i.record.countryCode === countryCode);
         setBtcSelectedCountryCode((prev) => {
@@ -719,10 +738,10 @@ export default function App() {
     [allRanked, btcComparisons, btcSort, panelView, refRecord.countryCode]
   );
 
-  // Compute the TRUE unclamped score for the HUD (null on Tax/MNBC where a PPA % would be misleading!)
+  // Compute the TRUE unclamped score for the HUD (null on Tax/Visas/MNBC where a PPA % would be misleading!)
   const rawDisplayScorePct = useMemo<number | null>(() => {
     if (telemetryMode === 'simulate') return simulatedScorePct;
-    if (panelView === 'tax' || panelView === 'cbdc') return null;
+    if (panelView === 'tax' || panelView === 'visas' || panelView === 'cbdc') return null;
     if (panelView === 'reality') {
       if (realityHolding === 'gold') {
         return realitySnapshot.goldPowerChangeGeneralPct;
@@ -789,6 +808,18 @@ export default function App() {
         accentHex: '#2EC486',
       };
     }
+    if (panelView === 'visas') {
+      const rec =
+        dataset.records.find((r) => r.countryCode === visaSelectedCountryCode) ?? refRecord;
+      const visaProfile = getCountryVisaProfile(rec.countryCode, rec.countryNameFr);
+      const shortStay = getShortStayVisaRule(refRecord.countryCode, rec.countryCode);
+      return {
+        title: rec.countryNameFr,
+        badge: shortStay.shortLabelFr,
+        detail: `${visaProfile.programs.length} visas longue durée · ${visaProfile.prYearsFr}`,
+        accentHex: '#D4AF5F',
+      };
+    }
     if (panelView === 'cbdc') {
       const rec =
         dataset.records.find((r) => r.countryCode === cbdcSelectedCountryCode) ?? refRecord;
@@ -806,6 +837,7 @@ export default function App() {
     panelView,
     dataset.records,
     taxSelectedCountryCode,
+    visaSelectedCountryCode,
     cbdcSelectedCountryCode,
     liveTaxCbdc,
     refRecord,
@@ -874,6 +906,12 @@ export default function App() {
       const taxInfo = getCountryTaxInfo(taxRec.countryCode);
       return `Fiscalité · ${taxRec.countryNameFr}${taxInfo ? ` (${taxInfo.foreignIncomeLabelFr})` : ''}`;
     }
+    if (panelView === 'visas') {
+      const visaRec =
+        dataset.records.find((r) => r.countryCode === visaSelectedCountryCode) ?? refRecord;
+      const shortStay = getShortStayVisaRule(refRecord.countryCode, visaRec.countryCode);
+      return `Visas · ${visaRec.countryNameFr} (${shortStay.shortLabelFr})`;
+    }
     if (panelView === 'cbdc') {
       const cbdcRec =
         dataset.records.find((r) => r.countryCode === cbdcSelectedCountryCode) ?? refRecord;
@@ -900,6 +938,7 @@ export default function App() {
     inflationStrategy,
     inflationRecord.countryNameFr,
     taxSelectedCountryCode,
+    visaSelectedCountryCode,
     cbdcSelectedCountryCode,
     dataset.records,
     selectedBtcItem,
@@ -914,6 +953,11 @@ export default function App() {
       const taxRec =
         dataset.records.find((r) => r.countryCode === taxSelectedCountryCode) ?? refRecord;
       return getCountryLatLon(taxRec.countryCode, taxRec.region);
+    }
+    if (panelView === 'visas') {
+      const visaRec =
+        dataset.records.find((r) => r.countryCode === visaSelectedCountryCode) ?? refRecord;
+      return getCountryLatLon(visaRec.countryCode, visaRec.region);
     }
     if (panelView === 'cbdc') {
       const cbdcRec =
@@ -938,6 +982,7 @@ export default function App() {
     realityHolding,
     realityPairRecord,
     taxSelectedCountryCode,
+    visaSelectedCountryCode,
     cbdcSelectedCountryCode,
     dataset.records,
     inflationRecord,
@@ -1038,15 +1083,17 @@ export default function App() {
               selectedCountryCode={
                 panelView === 'tax'
                   ? taxSelectedCountryCode
-                  : panelView === 'cbdc'
-                    ? cbdcSelectedCountryCode
-                    : panelView === 'reality' && realityHolding === 'pair' && realityPairRecord
-                      ? realityPairRecord.countryCode
-                      : panelView === 'btc'
-                        ? (btcSelectedCountryCode ?? 'BTC')
-                        : panelView === 'inflation'
-                          ? inflationRecord.countryCode
-                          : (selectedTarget?.countryCode ?? null)
+                  : panelView === 'visas'
+                    ? visaSelectedCountryCode
+                    : panelView === 'cbdc'
+                      ? cbdcSelectedCountryCode
+                      : panelView === 'reality' && realityHolding === 'pair' && realityPairRecord
+                        ? realityPairRecord.countryCode
+                        : panelView === 'btc'
+                          ? (btcSelectedCountryCode ?? 'BTC')
+                          : panelView === 'inflation'
+                            ? inflationRecord.countryCode
+                            : (selectedTarget?.countryCode ?? null)
               }
               onSelectCountry={handleSelectCountry}
               onHoverNeuron={() => soundEngine.playNeuronHover()}
@@ -1077,7 +1124,11 @@ export default function App() {
                       style={{ backgroundColor: sovereignHudInfo.accentHex }}
                     />
                     <span className="text-[11px] font-medium text-[#9AA5B4] sm:text-xs">
-                      {panelView === 'tax' ? 'Fiscalité expatrié' : 'Statut MNBC (CBDC)'}
+                      {panelView === 'tax'
+                        ? 'Fiscalité expatrié'
+                        : panelView === 'visas'
+                          ? 'Visas & Résidence'
+                          : 'Statut MNBC (CBDC)'}
                     </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-baseline gap-2 sm:mt-1">
@@ -1522,10 +1573,11 @@ export default function App() {
                 );
               })}
             </div>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-4 gap-1">
               {(
                 [
                   { id: 'tax', label: 'Fiscalité' },
+                  { id: 'visas', label: 'Visas' },
                   { id: 'cbdc', label: 'MNBC' },
                   { id: 'btc', label: '₿ BTC' },
                 ] as const
@@ -1628,6 +1680,11 @@ export default function App() {
                         onToggleExpand={() => {
                           soundEngine.playUiTick();
                           setDrawerExpanded((prev) => !prev);
+                        }}
+                        onOpenVisasTab={(cc) => {
+                          soundEngine.playRebase();
+                          setVisaSelectedCountryCode(cc);
+                          setPanelView('visas');
                         }}
                         onClose={() => {
                           soundEngine.playUiTick();
@@ -1772,6 +1829,20 @@ export default function App() {
                 setTelemetryMode('live');
                 soundEngine.playUiTick();
                 setTaxSelectedCountryCode(cc);
+              }}
+            />
+          ) : panelView === 'visas' ? (
+            <VisasPanel
+              records={visibleRecords}
+              allRecords={dataset.records}
+              refRecord={refRecord}
+              catalogScope={catalogScope}
+              liveTaxDataset={liveTaxCbdc}
+              selectedCountryCode={visaSelectedCountryCode}
+              onSelectCountry={(cc) => {
+                setTelemetryMode('live');
+                soundEngine.playUiTick();
+                setVisaSelectedCountryCode(cc);
               }}
             />
           ) : panelView === 'cbdc' ? (

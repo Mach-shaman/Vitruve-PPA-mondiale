@@ -69,7 +69,57 @@ export type RankingFilter = 'all' | 'plus10' | 'plus25' | 'plus50' | 'positive' 
 
 export type RankingSort = 'power_desc' | 'power_asc' | 'trend_desc' | 'alpha';
 
-export type PanelView = 'ppa' | 'reality' | 'inflation' | 'commodities' | 'tax' | 'cbdc' | 'btc';
+export type PanelView = 'ppa' | 'reality' | 'inflation' | 'commodities' | 'tax' | 'visas' | 'cbdc' | 'btc';
+
+export type ShortStayAccessType =
+  | 'home'
+  | 'visa_free'
+  | 'eta'
+  | 'voa'
+  | 'e_visa'
+  | 'visa_required'
+  | 'no_admission';
+
+export interface ShortStayVisaRule {
+  access: ShortStayAccessType;
+  days: number | null;
+  labelFr: string;
+  shortLabelFr: string;
+  sourceInheritedFrom?: string;
+}
+
+export type LongStayVisaCategory =
+  | 'digital_nomad'
+  | 'retiree_passive'
+  | 'golden_investor'
+  | 'work_skilled'
+  | 'entrepreneur_freelance'
+  | 'student_whv';
+
+export interface VisaProgram {
+  id: string;
+  category: LongStayVisaCategory;
+  nameFr: string;
+  officialCode?: string;
+  durationFr: string;
+  thresholdFr: string;
+  minMonthlyEur?: number | null;
+  minInvestmentEur?: number | null;
+  workRightsFr: string;
+  prPathFr: string;
+  noteFr: string;
+}
+
+export interface CountryVisaProfile {
+  officialPortalUrl?: string;
+  summaryFr: string;
+  hasDigitalNomad: boolean;
+  hasRetireePassive: boolean;
+  hasGoldenInvestor: boolean;
+  hasWhv: boolean;
+  prYearsFr: string;
+  programs: VisaProgram[];
+}
 
 export type TaxSystemType =
   | 'zero'

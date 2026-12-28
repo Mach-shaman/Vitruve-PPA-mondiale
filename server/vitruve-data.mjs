@@ -216,18 +216,156 @@ function loadStaticSnapshots() {
   );
   const globalTaxByCountry = evalJsLiteral(`${globalTaxRaw}\n}`);
 
+  const passportTs = fs.readFileSync(path.join(DATA_DIR, 'passportMatrix.ts'), 'utf8');
+  const passportDestsRaw = extractBetween(
+    passportTs,
+    'export const PASSPORT_MATRIX_DESTINATIONS: readonly string[] = ',
+    '];',
+  );
+  const passportDestinations = evalJsLiteral(`${passportDestsRaw}]`);
+  const passportDestIndex = Object.fromEntries(passportDestinations.map((c, i) => [c, i]));
+  const passportRowsRaw = extractBetween(
+    passportTs,
+    'export const PASSPORT_MATRIX_ROWS: Record<string, string> = ',
+    '\n};',
+  );
+  const passportRows = evalJsLiteral(`${passportRowsRaw}\n}`);
+  const territoryParentRaw = extractBetween(
+    passportTs,
+    'export const TERRITORY_VISA_PARENT: Record<string, { parent: string; noteFr: string }> = ',
+    '\n};',
+  );
+  const territoryParent = evalJsLiteral(`${territoryParentRaw}\n}`);
+
+  const visaTs = fs.readFileSync(path.join(DATA_DIR, 'visaData.ts'), 'utf8');
+  const curatedVisaRawText = extractBetween(
+    visaTs,
+    'export const CURATED_VISA_RAW: Record<string, RawVisaEntry> = ',
+    '\n};',
+  );
+  const curatedVisasByCountry = evalJsLiteral(`${curatedVisaRawText}\n}`);
+
   return {
     catalog,
     seedByCountry,
     macroByCountry,
     cbdcByCountry,
     globalTaxByCountry,
+    passport: { passportDestIndex, passportRows, territoryParent },
+    curatedVisasByCountry,
     tax: { crsActive, crsCommitted, fatcaOrigin, fatcaIga1, fatcaIga2 },
     goldSpotUsd,
   };
 }
 
 const SNAPSHOTS = loadStaticSnapshots();
+
+const SHORT_STAY_DAYS_MAP = {
+  a: 7, b: 10, c: 14, d: 15, e: 21, f: 28, g: 30, h: 31, i: 42, j: 45, k: 60,
+  l: 90, m: 120, n: 150, o: 180, p: 240, q: 360,
+};
+
+export function getShortStayInfo(passportIso3, destIso3) {
+  const p = String(passportIso3 || 'FRA').toUpperCase();
+  const d = String(destIso3 || 'FRA').toUpperCase();
+  if (p === d) return { access: 'home', days: null, labelFr: 'Pays du passeport' };
+  const { passportDestIndex, passportRows, territoryParent } = SNAPSHOTS.passport;
+  const resolvedP = passportRows[p] ? p : (territoryParent[p]?.parent ?? 'FRA');
+  const resolvedD = passportDestIndex[d] !== undefined ? d : (territoryParent[d]?.parent ?? d);
+  if (resolvedP === resolvedD) return { access: 'home', days: null, labelFr: 'Pays du passeport' };
+  const row = passportRows[resolvedP];
+  const idx = passportDestIndex[resolvedD];
+  const ch = row && idx !== undefined ? row[idx] : 'R';
+  if (ch === 'F') return { access: 'visa_free', days: null, labelFr: 'Sans visa (libre circulation)' };
+  if (SHORT_STAY_DAYS_MAP[ch] !== undefined) {
+    return { access: 'visa_free', days: SHORT_STAY_DAYS_MAP[ch], labelFr: `Sans visa · ${SHORT_STAY_DAYS_MAP[ch]} jours` };
+  }
+  if (ch === 'A') return { access: 'eta', days: null, labelFr: 'Autorisation électronique (ETA/ESTA)' };
+  if (ch === 'V') return { access: 'voa', days: null, labelFr: 'Visa à l’arrivée (VoA)' };
+  if (ch === 'E') return { access: 'e_visa', days: null, labelFr: 'e-Visa en ligne' };
+  if (ch === 'X') return { access: 'no_admission', days: null, labelFr: 'Entrée restreinte' };
+  return { access: 'visa_required', days: null, labelFr: 'Visa ambassade requis' };
+}
+
+export function getCountryVisaInfo(countryCode, passportCode = 'FRA') {
+  const cc = String(countryCode || 'FRA').toUpperCase();
+  const curated = SNAPSHOTS.curatedVisasByCountry[cc];
+  const shortStay = getShortStayInfo(passportCode, cc);
+  if (curated) {
+    const programs = curated.programs ?? [];
+    return {
+      shortStay,
+      curated: true,
+      officialPortalUrl: curated.officialPortalUrl ?? null,
+      summaryFr: curated.summaryFr,
+      prYearsFr: curated.prYearsFr,
+      hasDigitalNomad: programs.some((p) => p.category === 'digital_nomad'),
+      hasRetireePassive: programs.some((p) => p.category === 'retiree_passive'),
+      hasGoldenInvestor: programs.some((p) => p.category === 'golden_investor'),
+      hasWhv: programs.some((p) => p.id.includes('whv') || (p.officialCode ?? '').includes('PVT') || p.nameFr.includes('PVT')),
+      programs,
+    };
+  }
+  return {
+    shortStay,
+    curated: false,
+    officialPortalUrl: null,
+    summaryFr: 'Régime standard : permis de travail sponsorisé, visa affaires/investisseur ou visa étudiant/familial (pas de visa Digital Nomad ou Golden Visa dédié recensé en 2026).',
+    prYearsFr: 'Variable selon statut (souvent 5–10 ans)',
+    hasDigitalNomad: false,
+    hasRetireePassive: false,
+    hasGoldenInvestor: false,
+    hasWhv: false,
+    programs: [
+      { id: `${cc.toLowerCase()}-work`, category: 'work_skilled', nameFr: 'Permis de Travail & Résidence Salariée', durationFr: '1 à 2 ans renouvelable', thresholdFr: 'Contrat de travail local + sponsor' },
+      { id: `${cc.toLowerCase()}-biz`, category: 'entrepreneur_freelance', nameFr: 'Visa Affaires / Création d’Entreprise', durationFr: '1 à 3 ans renouvelable', thresholdFr: 'Société locale enregistrée' },
+      { id: `${cc.toLowerCase()}-study`, category: 'student_whv', nameFr: 'Visa Étudiant / Regroupement Familial', durationFr: 'Durée études ou 1 an renouv.', thresholdFr: 'Admission ou lien familial' },
+    ],
+  };
+}
+
+export async function getVisasList({
+  passport = 'FRA',
+  category = 'all',
+  shortStay = 'all',
+  foreignTaxFree = false,
+  ref = 'EUR',
+  limit = 50,
+} = {}) {
+  const ds = await getLiveDataset({ live: false });
+  const refRec = resolveCountry(ds, ref) ?? ds.byCountry.get('FRA');
+  const passportRec = resolveCountry(ds, passport) ?? ds.byCountry.get('FRA');
+  const items = [];
+  for (const c of ds.countries) {
+    const visa = getCountryVisaInfo(c.countryCode, passportRec.countryCode);
+    const tax = getGlobalTaxInfo(c.countryCode);
+    if (foreignTaxFree && tax?.foreignIncome !== 'exempt') continue;
+    if (category === 'digital_nomad' && !visa.hasDigitalNomad) continue;
+    if (category === 'retiree_passive' && !visa.hasRetireePassive) continue;
+    if (category === 'golden_investor' && !visa.hasGoldenInvestor) continue;
+    if (category === 'whv' && !visa.hasWhv) continue;
+    if (shortStay === 'visa_free' && visa.shortStay.access !== 'visa_free' && visa.shortStay.access !== 'eta') continue;
+    if (shortStay === 'evisa_voa' && visa.shortStay.access !== 'e_visa' && visa.shortStay.access !== 'voa') continue;
+    const pouvoirDeViePct = Math.round(((refRec.liveCplUsd / c.liveCplUsd) - 1) * 1000) / 10;
+    items.push({
+      countryCode: c.countryCode,
+      countryNameFr: c.countryNameFr,
+      currencyCode: c.currencyCode,
+      pouvoirDeViePct,
+      taxSystem: tax?.system ?? null,
+      foreignIncome: tax?.foreignIncomeLabelFr ?? null,
+      ...visa,
+    });
+  }
+  items.sort((a, b) => (b.curated ? 1 : 0) - (a.curated ? 1 : 0) || b.pouvoirDeViePct - a.pouvoirDeViePct);
+  return {
+    updatedAt: ds.updatedAt,
+    passport: `${passportRec.countryNameFr} (${passportRec.countryCode})`,
+    reference: `${refRec.countryNameFr} (${refRec.currencyCode})`,
+    totalMatches: items.length,
+    items: items.slice(0, Math.max(1, Math.min(201, Number(limit) || 50))),
+  };
+}
 
 export function getGlobalTaxInfo(countryCode) {
   return SNAPSHOTS.globalTaxByCountry[countryCode.toUpperCase()] ?? null;
@@ -561,6 +699,7 @@ export async function getCountryProfile(targetQuery, refQuery = 'EUR', amount = 
     taxTransparency: target.tax,
     expatTaxation: getGlobalTaxInfo(target.countryCode),
     cbdc: getCbdcInfo(target.countryCode),
+    visas: getCountryVisaInfo(target.countryCode, ref.countryCode),
   };
 }
 
@@ -753,6 +892,11 @@ ${qLines}
 ## Transparence fiscale (CRS / FATCA)
 - **CRS (OCDE)** : ${p.taxTransparency.crsLabel}
 - **FATCA (États-Unis)** : ${p.taxTransparency.fatcaLabel}
+
+## Visas & Résidence (Passeport ${r.countryNameFr})
+- **Court séjour** : ${p.visas?.shortStay?.labelFr ?? '—'}
+- **Résidence permanente** : ${p.visas?.prYearsFr ?? '—'}
+${(p.visas?.programs ?? []).map((v) => `- **${v.nameFr}** (${v.durationFr}) — Seuil : ${v.thresholdFr}`).join('\n')}
 
 ## Notes d'analyse personnelle
 - Liens connexes : [[Devises & Pouvoir d'Achat]], [[${r.countryNameFr}]]

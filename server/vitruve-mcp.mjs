@@ -17,11 +17,12 @@ import {
   getMacroRegimes,
   getPpaRanking,
   getSdrRanking,
+  getVisasList,
 } from './vitruve-data.mjs';
 
 const SERVER_INFO = {
   name: 'vitruve-ppa-mcp',
-  version: '1.5.2',
+  version: '1.7.0',
 };
 
 const MAX_MCP_BODY_BYTES = 512 * 1024;
@@ -178,6 +179,34 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'vitruve_visas',
+    description:
+      'Liste les visas court séjour (matrice 200x200 selon passeport) et longue durée (Digital Nomad, Rentier/Retraite, Golden Visa/CBI, PVT, Travail/Entrepreneur) pour tous les pays, croisable avec la fiscalité 0 % revenus étrangers et le gain PPA.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        passport: { type: 'string', description: 'Pays du passeport (défaut: FRA).', default: 'FRA' },
+        category: {
+          type: 'string',
+          enum: ['all', 'digital_nomad', 'retiree_passive', 'golden_investor', 'whv'],
+          default: 'all',
+        },
+        shortStay: {
+          type: 'string',
+          enum: ['all', 'visa_free', 'evisa_voa'],
+          default: 'all',
+        },
+        foreignTaxFree: {
+          type: 'boolean',
+          description: 'Si true, ne garde que les pays où les revenus étrangers sont exonérés (0 % IR ou territorial).',
+          default: false,
+        },
+        ref: { type: 'string', description: 'Devise/pays de référence pour le gain PPA (défaut: EUR).', default: 'EUR' },
+        limit: { type: 'number', default: 40 },
+      },
+    },
+  },
+  {
     name: 'vitruve_obsidian_note',
     description:
       'Génère une note Markdown prête pour Obsidian (avec frontmatter YAML, tableaux PPA, macro, DTS, dette publique et CRS/FATCA) pour un pays donné.',
@@ -253,6 +282,10 @@ async function executeTool(name, args = {}) {
     }
     case 'vitruve_cbdc_status': {
       const data = await getCbdcStatusList(args);
+      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+    }
+    case 'vitruve_visas': {
+      const data = await getVisasList(args);
       return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
     }
     case 'vitruve_obsidian_note': {

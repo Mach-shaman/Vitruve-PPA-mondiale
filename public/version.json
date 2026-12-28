@@ -1,11 +1,20 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.6.0",
-  "releasedAt": "2026-12-27",
+  "version": "1.7.0",
+  "releasedAt": "2026-12-28",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.7.0",
+      "date": "2026-12-28",
+      "highlights": [
+        "Nouvel onglet Visas & Résidence sur les 201 pays : matrice mondiale court séjour 200 × 200 dynamique selon votre passeport (sans visa + durée exacte, ETA/ESTA, visa à l'arrivée, e-Visa, visa requis)",
+        "Catalogue complet des visas longue durée 2025–2026 (Digital Nomad, Rentier/Retraite, Golden Visa/CBI, Entrepreneur/Freelance, Travail qualifié, PVT/Étudiant) avec seuils financiers, droits au travail, délais RP et portails officiels",
+        "Croisement express 0 % étranger (visas + fiscalité expatrié exonérée + gain PPA), carte Visas intégrée dans chaque fiche pays, HUD 3D dédié et exposition MCP/CLI/Obsidian (outil vitruve_visas)"
+      ]
+    },
     {
       "version": "1.6.0",
       "date": "2026-12-27",

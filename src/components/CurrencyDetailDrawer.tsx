@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Activity, ArrowRight, Coins, ExternalLink, HelpCircle, Landmark, Maximize2, Minimize2, Scale, Shield, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Activity, ArrowRight, Coins, ExternalLink, HelpCircle, Landmark, Maximize2, Minimize2, Plane, Scale, Shield, TrendingDown, TrendingUp, X } from 'lucide-react';
 import type {
   CatalogScope,
   CountryCbdcInfo,
@@ -22,6 +22,8 @@ import {
   TAX_SYSTEM_META,
   getCountryTaxInfo,
 } from '../data/globalTaxData';
+import { SHORT_STAY_META, getShortStayVisaRule } from '../data/passportMatrix';
+import { VISA_CATEGORY_META, getCountryVisaProfile } from '../data/visaData';
 import {
   classifyEconomicRegime,
   formatSdrAmount,
@@ -40,6 +42,7 @@ interface CurrencyDetailDrawerProps {
   onChangeBudget: (val: number) => void;
   expanded?: boolean;
   onToggleExpand?: () => void;
+  onOpenVisasTab?: (countryCode: string) => void;
   onClose: () => void;
 }
 
@@ -57,6 +60,7 @@ export function CurrencyDetailDrawer({
   onChangeBudget,
   expanded = false,
   onToggleExpand,
+  onOpenVisasTab,
   onClose,
 }: CurrencyDetailDrawerProps) {
   const [sdrHelpOpen, setSdrHelpOpen] = useState(false);
@@ -410,6 +414,59 @@ export function CurrencyDetailDrawer({
             </div>
             <p className="mt-1 text-[10.5px] leading-snug text-[#9AA5B4]">
               {taxInfo.expatNoteFr}
+            </p>
+          </div>
+        );
+      })()}
+
+      {/* Target Country Visas & Residency Strip */}
+      {(() => {
+        const shortStay = getShortStayVisaRule(refRecord.countryCode, target.countryCode);
+        const ssMeta = SHORT_STAY_META[shortStay.access];
+        const visaProfile = getCountryVisaProfile(target.countryCode, target.countryNameFr);
+        const uniqueCats = Array.from(new Set(visaProfile.programs.map((p) => p.category)));
+        return (
+          <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+                <Plane className="h-3 w-3 text-[#D4AF5F]" />
+                <span>Visas &amp; Résidence · {target.countryNameFr}</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${ssMeta.pillClass}`}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: ssMeta.dotHex }}
+                />
+                {shortStay.shortLabelFr}
+              </span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {uniqueCats.map((cat) => {
+                const cm = VISA_CATEGORY_META[cat];
+                return (
+                  <span
+                    key={cat}
+                    className={`rounded border px-1.5 py-px font-mono text-[9.5px] font-semibold ${cm.pillClass}`}
+                  >
+                    {cm.shortLabelFr}
+                  </span>
+                );
+              })}
+              {onOpenVisasTab && (
+                <button
+                  type="button"
+                  onClick={() => onOpenVisasTab(target.countryCode)}
+                  className="ml-auto inline-flex cursor-pointer items-center gap-0.5 rounded border border-[#D4AF5F]/40 bg-[#D4AF5F]/12 px-1.5 py-px font-mono text-[9.5px] font-semibold text-[#D4AF5F] hover:bg-[#D4AF5F]/22"
+                >
+                  <span>Détails ({visaProfile.programs.length})</span>
+                  <ArrowRight className="h-2.5 w-2.5" />
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-[10.5px] leading-snug text-[#9AA5B4]">
+              {visaProfile.summaryFr}
             </p>
           </div>
         );

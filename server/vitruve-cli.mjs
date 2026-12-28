@@ -22,6 +22,7 @@ import {
   getMacroRegimes,
   getPpaRanking,
   getSdrRanking,
+  getVisasList,
 } from './vitruve-data.mjs';
 
 function parseArgs(argv) {
@@ -69,6 +70,9 @@ Commandes :
 
   mnbc [--status all|launched|pilot|development|cancelled|research] [--scope all|retail|wholesale] [--json]
       Liste les pays avec MNBC (CBDC) lancée, pilote, date de sortie prévue ou interdite.
+
+  visas [--passport FRA] [--category all|digital_nomad|retiree_passive|golden_investor|whv] [--short-stay all|visa_free|evisa_voa] [--foreign-free] [--ref EUR] [--limit 30] [--json]
+      Liste les visas court séjour et longue durée (Digital Nomad, Rentier, Golden/CBI, PVT) croisés avec PPA & fiscalité.
 
   obsidian <CODE|NOM> [--ref EUR] [--amount 1000] [--vault "<dossier>"]
       Génère une note Markdown Obsidian (ou l'enregistre directement dans le coffre indiqué).
@@ -208,6 +212,27 @@ async function main() {
     for (const it of data.items) {
       console.log(
         `  ${it.countryCode} · ${it.countryNameFr.padEnd(18)} | ${it.status.padEnd(11)} | ${it.targetBadge.padEnd(12)} | ${it.projectNameFr}`,
+      );
+    }
+    console.log('');
+    return;
+  }
+
+  if (cmd === 'visas' || cmd === 'visa') {
+    const data = await getVisasList({
+      passport: flags.passport ?? 'FRA',
+      category: flags.category ?? 'all',
+      shortStay: flags['short-stay'] ?? 'all',
+      foreignTaxFree: Boolean(flags['foreign-free']),
+      ref: flags.ref ?? 'EUR',
+      limit: Number(flags.limit ?? 30),
+    });
+    if (asJson) return console.log(JSON.stringify(data, null, 2));
+    console.log(`\nVisas & Résidence — Passeport ${data.passport} (${data.totalMatches} pays) :`);
+    for (const it of data.items) {
+      const progs = it.programs.map((p) => p.officialCode || p.nameFr).slice(0, 3).join(', ');
+      console.log(
+        `  ${it.countryCode} · ${it.countryNameFr.padEnd(18)} | ${(it.shortStay.labelFr || '').padEnd(22)} | PPA ${it.pouvoirDeViePct >= 0 ? '+' : ''}${it.pouvoirDeViePct}% | ${progs}`,
       );
     }
     console.log('');

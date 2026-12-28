@@ -116,7 +116,20 @@ function serveStaticFile(req, res) {
 
 function startEmbeddedServer() {
   return new Promise((resolve, reject) => {
-    const localBridge = createVitruveLocalMiddleware();
+    const localBridge = createVitruveLocalMiddleware({
+      onLaunchInstaller: async (filePath) => {
+        const errMsg = await shell.openPath(filePath);
+        if (errMsg) {
+          throw new Error(errMsg);
+        }
+        // On Windows Setup.exe, quit the running app shortly after launching the installer so files can be replaced cleanly
+        if (process.platform === 'win32' && filePath.toLowerCase().endsWith('-setup.exe')) {
+          setTimeout(() => {
+            app.quit();
+          }, 1400);
+        }
+      },
+    });
     const server = http.createServer((req, res) => {
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
         res.setHeader(k, v);

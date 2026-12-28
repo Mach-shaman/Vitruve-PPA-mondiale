@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -197,7 +198,243 @@ function normalizeEndpointBase(rawUrl) {
   return url;
 }
 
-export function createVitruveLocalMiddleware() {
+const SAFE_INSTALLER_NAME_RE = /^Vitruve-PPA-[A-Za-z0-9._-]+\.(exe|dmg|zip|AppImage|deb)$/;
+const MAX_INSTALLER_BYTES = 512 * 1024 * 1024; // 512 MB safety ceiling
+
+function getPlatformLabel() {
+  if (process.platform === 'win32') {
+    return process.env.PORTABLE_EXECUTABLE_DIR ? 'Windows (Portable x64)' : 'Windows (x64)';
+  }
+  if (process.platform === 'darwin') {
+    return process.arch === 'arm64' ? 'macOS (Apple Silicon)' : 'macOS (Intel x64)';
+  }
+  if (process.platform === 'linux') return 'Linux (x64)';
+  return `${process.platform} (${process.arch})`;
+}
+
+function isAllowedGitHubAssetUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl ?? ''));
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname.toLowerCase();
+    return (
+      h === 'github.com' ||
+      h === 'api.github.com' ||
+      h.endsWith('.githubusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function selectPlatformReleaseAsset(assets) {
+  if (!Array.isArray(assets) || assets.length === 0) return null;
+  const valid = assets.filter(
+    (a) =>
+      a &&
+      typeof a.name === 'string' &&
+      SAFE_INSTALLER_NAME_RE.test(a.name) &&
+      isAllowedGitHubAssetUrl(a.browser_download_url),
+  );
+  if (valid.length === 0) return null;
+
+  const findMatch = (pred) => valid.find((a) => pred(a.name.toLowerCase())) ?? null;
+  let picked = null;
+
+  if (process.platform === 'win32') {
+    const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
+    picked = isPortable
+      ? findMatch((n) => n.includes('windows') && n.endsWith('-portable.exe')) ??
+        findMatch((n) => n.includes('windows') && n.endsWith('-setup.exe')) ??
+        findMatch((n) => n.endsWith('.exe'))
+      : findMatch((n) => n.includes('windows') && n.endsWith('-setup.exe')) ??
+        findMatch((n) => n.includes('windows') && n.endsWith('.exe')) ??
+        findMatch((n) => n.endsWith('.exe'));
+  } else if (process.platform === 'darwin') {
+    const archTag = process.arch === 'arm64' ? 'arm64' : 'x64';
+    picked =
+      findMatch((n) => n.includes('macos') && n.includes(archTag) && n.endsWith('.dmg')) ??
+      findMatch((n) => n.includes(archTag) && n.endsWith('.dmg')) ??
+      findMatch((n) => n.includes('macos') && n.includes(archTag) && n.endsWith('.zip')) ??
+      findMatch((n) => n.endsWith('.dmg'));
+  } else if (process.platform === 'linux') {
+    picked =
+      findMatch((n) => n.endsWith('.appimage')) ??
+      findMatch((n) => n.endsWith('.deb'));
+  }
+
+  if (!picked) return null;
+  return {
+    id: typeof picked.id === 'number' ? picked.id : null,
+    name: picked.name,
+    size: typeof picked.size === 'number' ? picked.size : 0,
+    browserDownloadUrl: sanitizeExternalHttpsUrl(picked.browser_download_url),
+    apiAssetUrl: isAllowedGitHubAssetUrl(picked.url) ? sanitizeExternalHttpsUrl(picked.url) : null,
+  };
+}
+
+function getInstallerDownloadDir() {
+  const userDownloads = path.join(os.homedir(), 'Downloads');
+  try {
+    if (fs.existsSync(userDownloads) && fs.statSync(userDownloads).isDirectory()) {
+      return userDownloads;
+    }
+  } catch {
+    // Fallback to tmpdir
+  }
+  const fallback = path.join(os.tmpdir(), 'vitruve-ppa-updates');
+  fs.mkdirSync(fallback, { recursive: true });
+  return fallback;
+}
+
+async function fallbackLaunchFile(filePath) {
+  if (process.platform === 'win32') {
+    await execFileAsync('explorer.exe', [filePath], { timeout: 10000 }).catch(() => {});
+    return;
+  }
+  if (process.platform === 'darwin') {
+    await execFileAsync('open', [filePath], { timeout: 10000 });
+    return;
+  }
+  await execFileAsync('xdg-open', [path.dirname(filePath)], { timeout: 10000 });
+}
+
+export function createVitruveLocalMiddleware(options = {}) {
+  const onLaunchInstaller =
+    typeof options.onLaunchInstaller === 'function'
+      ? options.onLaunchInstaller
+      : fallbackLaunchFile;
+
+  let activeDownload = {
+    state: 'idle',
+    assetName: '',
+    downloadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+    filePath: null,
+    error: null,
+  };
+
+  async function runInstallerDownload({ assetName, browserDownloadUrl, apiAssetUrl, githubToken, autoLaunch }) {
+    const destDir = getInstallerDownloadDir();
+    const destPath = path.join(destDir, assetName);
+    const partPath = `${destPath}.part`;
+
+    activeDownload = {
+      state: 'downloading',
+      assetName,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      filePath: null,
+      error: null,
+    };
+
+    try {
+      const useApiUrl = Boolean(githubToken && apiAssetUrl && isAllowedGitHubAssetUrl(apiAssetUrl));
+      let fetchUrl = useApiUrl ? apiAssetUrl : browserDownloadUrl;
+      const headers = {
+        'User-Agent': 'Vitruve-PPA-Updater/1.8',
+        Accept: 'application/octet-stream',
+      };
+      if (useApiUrl) {
+        headers.Authorization = `Bearer ${githubToken}`;
+      }
+
+      // Follow up to 4 verified HTTPS redirects without leaking Authorization cross-origin
+      let upstream = null;
+      for (let hop = 0; hop < 5; hop += 1) {
+        if (!isAllowedGitHubAssetUrl(fetchUrl)) {
+          throw new Error('Redirection vers un hôte non autorisé bloquée par sécurité.');
+        }
+        const parsedHop = new URL(fetchUrl);
+        const hopHeaders = { ...headers };
+        if (parsedHop.hostname.toLowerCase() !== 'api.github.com') {
+          delete hopHeaders.Authorization;
+        }
+        const res = await fetch(fetchUrl, { headers: hopHeaders, redirect: 'manual' });
+        if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+          fetchUrl = new URL(res.headers.get('location'), fetchUrl).toString();
+          continue;
+        }
+        upstream = res;
+        break;
+      }
+
+      if (!upstream || !upstream.ok || !upstream.body) {
+        const statusCode = upstream?.status ?? 0;
+        throw new Error(
+          statusCode === 401 || statusCode === 403 || statusCode === 404
+            ? `Téléchargement refusé (HTTP ${statusCode}) — si le dépôt est privé, renseignez votre jeton GitHub.`
+            : `Échec du téléchargement de la mise à jour (HTTP ${statusCode}).`,
+        );
+      }
+
+      const contentLen = Number.parseInt(upstream.headers.get('content-length') ?? '0', 10) || 0;
+      if (contentLen > MAX_INSTALLER_BYTES) {
+        throw new Error('Fichier d’installation trop volumineux (> 512 Mo).');
+      }
+      activeDownload.totalBytes = contentLen;
+
+      const writer = fs.createWriteStream(partPath);
+      const reader = upstream.body.getReader();
+      let received = 0;
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          received += value.byteLength;
+          if (received > MAX_INSTALLER_BYTES) {
+            throw new Error('Limite de taille de téléchargement dépassée.');
+          }
+          if (!writer.write(Buffer.from(value))) {
+            await new Promise((resolve) => writer.once('drain', resolve));
+          }
+          activeDownload.downloadedBytes = received;
+          activeDownload.percent =
+            contentLen > 0 ? Math.min(99, Math.round((received / contentLen) * 100)) : 0;
+        }
+        await new Promise((resolve, reject) => {
+          writer.end((err) => (err ? reject(err) : resolve()));
+        });
+      } catch (streamErr) {
+        writer.destroy();
+        fs.rmSync(partPath, { force: true });
+        throw streamErr;
+      }
+
+      fs.rmSync(destPath, { force: true });
+      fs.renameSync(partPath, destPath);
+
+      if (process.platform === 'linux' && destPath.toLowerCase().endsWith('.appimage')) {
+        fs.chmodSync(destPath, 0o755);
+      }
+
+      activeDownload = {
+        state: 'ready',
+        assetName,
+        downloadedBytes: received,
+        totalBytes: contentLen || received,
+        percent: 100,
+        filePath: destPath,
+        error: null,
+      };
+
+      if (autoLaunch) {
+        await onLaunchInstaller(destPath);
+        activeDownload = { ...activeDownload, state: 'launched' };
+      }
+    } catch (err) {
+      fs.rmSync(partPath, { force: true });
+      activeDownload = {
+        ...activeDownload,
+        state: 'error',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
   return async (req, res, next) => {
       const urlStr = req.url ?? '/';
       if (!urlStr.startsWith('/api/local/') && !urlStr.startsWith('/api/v1/')) {
@@ -306,6 +543,8 @@ export function createVitruveLocalMiddleware() {
           let updateAvailable = false;
           let releaseNotes = '';
           let downloadUrl = null;
+          let releasePageUrl = null;
+          let installerAsset = null;
           let sourceLabel = 'Installation locale';
           let gitBehindCount = 0;
 
@@ -347,8 +586,9 @@ export function createVitruveLocalMiddleware() {
               latestVersion = String(rel.tag_name ?? manifest.version).replace(/^v/i, '');
               updateAvailable = compareSemver(latestVersion, manifest.version) > 0;
               releaseNotes = String(rel.body ?? '').slice(0, 1200);
-              const zipAsset = Array.isArray(rel.assets) ? rel.assets[0] : null;
-              downloadUrl = sanitizeExternalHttpsUrl(zipAsset?.browser_download_url ?? rel.html_url);
+              releasePageUrl = sanitizeExternalHttpsUrl(rel.html_url);
+              installerAsset = selectPlatformReleaseAsset(rel.assets);
+              downloadUrl = installerAsset?.browserDownloadUrl ?? releasePageUrl;
               sourceLabel = `GitHub Releases (${repo}${githubToken ? ' · privé' : ''})`;
             } else if (r.status === 404) {
               // Fallback: check public/version.json directly on the GitHub repo (works even without creating a Release tag)
@@ -412,11 +652,70 @@ export function createVitruveLocalMiddleware() {
             updateAvailable,
             gitBehindCount,
             canAutoApply: git.isGitRepo,
+            canDownloadInstall: Boolean(installerAsset),
+            installerAsset,
+            platformLabel: getPlatformLabel(),
             releaseNotes,
             downloadUrl,
+            releasePageUrl: releasePageUrl ?? downloadUrl,
             sourceLabel,
             checkedAt: new Date().toISOString(),
           });
+        }
+
+        // --- In-App Desktop Installer Download (1-click, no browser trip to GitHub) ---
+        if (req.method === 'GET' && parsedUrl.pathname === '/api/local/update/download-status') {
+          return sendJson(res, 200, { ok: true, download: activeDownload });
+        }
+
+        if (req.method === 'POST' && parsedUrl.pathname === '/api/local/update/download') {
+          const body = await readJsonBody(req);
+          if (activeDownload.state === 'downloading') {
+            return sendJson(res, 200, { ok: true, download: activeDownload });
+          }
+          const assetName = String(body.assetName ?? '').trim();
+          const browserDownloadUrl = String(body.browserDownloadUrl ?? '').trim();
+          const apiAssetUrl = String(body.apiAssetUrl ?? '').trim();
+          const githubToken = String(body.githubToken ?? '').trim();
+          const autoLaunch = body.autoLaunch !== false;
+
+          if (!SAFE_INSTALLER_NAME_RE.test(assetName)) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'Nom de fichier d’installeur non autorisé.',
+            });
+          }
+          if (!isAllowedGitHubAssetUrl(browserDownloadUrl)) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'URL de téléchargement refusée (seul github.com est autorisé).',
+            });
+          }
+
+          void runInstallerDownload({
+            assetName,
+            browserDownloadUrl,
+            apiAssetUrl,
+            githubToken,
+            autoLaunch,
+          });
+          return sendJson(res, 202, { ok: true, download: activeDownload });
+        }
+
+        if (req.method === 'POST' && parsedUrl.pathname === '/api/local/update/launch') {
+          if (
+            !activeDownload.filePath ||
+            !fs.existsSync(activeDownload.filePath) ||
+            (activeDownload.state !== 'ready' && activeDownload.state !== 'launched')
+          ) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'Aucun installeur téléchargé prêt à être lancé.',
+            });
+          }
+          await onLaunchInstaller(activeDownload.filePath);
+          activeDownload = { ...activeDownload, state: 'launched' };
+          return sendJson(res, 200, { ok: true, download: activeDownload });
         }
 
         // --- Local Auto-Update Apply (Git pull + build) ---

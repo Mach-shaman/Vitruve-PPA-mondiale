@@ -22,7 +22,7 @@ import {
 
 const SERVER_INFO = {
   name: 'vitruve-ppa-mcp',
-  version: '1.7.1',
+  version: '1.8.0',
 };
 
 const MAX_MCP_BODY_BYTES = 512 * 1024;

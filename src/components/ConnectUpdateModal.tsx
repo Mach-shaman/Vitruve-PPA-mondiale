@@ -47,6 +47,24 @@ interface LocalBridgeStatus {
   git: { isGitRepo: boolean; branch: string | null; commit: string | null };
 }
 
+export interface ReleaseInstallerAsset {
+  id: number | null;
+  name: string;
+  size: number;
+  browserDownloadUrl: string | null;
+  apiAssetUrl: string | null;
+}
+
+export interface InstallerDownloadStatus {
+  state: 'idle' | 'downloading' | 'ready' | 'launched' | 'error';
+  assetName: string;
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  filePath: string | null;
+  error: string | null;
+}
+
 export interface UpdateCheckResult {
   ok: boolean;
   currentVersion: string;
@@ -54,8 +72,12 @@ export interface UpdateCheckResult {
   updateAvailable: boolean;
   gitBehindCount: number;
   canAutoApply: boolean;
+  canDownloadInstall?: boolean;
+  installerAsset?: ReleaseInstallerAsset | null;
+  platformLabel?: string;
   releaseNotes: string;
   downloadUrl: string | null;
+  releasePageUrl?: string | null;
   sourceLabel: string;
   checkedAt: string;
   isSimulated?: boolean;
@@ -305,9 +327,34 @@ export function ConnectUpdateModal({
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(detectedUpdate);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [applyOutput, setApplyOutput] = useState<string | null>(null);
+  const [installerDownload, setInstallerDownload] = useState<InstallerDownloadStatus | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const [confirmApplyUpdate, setConfirmApplyUpdate] = useState(false);
+
+  useEffect(() => {
+    if (installerDownload?.state !== 'downloading') return;
+    let cancelled = false;
+    const poll = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/local/update/download-status');
+        if (!res.ok) return;
+        const data = (await res.json()) as { ok?: boolean; download?: InstallerDownloadStatus };
+        if (!cancelled && data.ok && data.download) {
+          setInstallerDownload(data.download);
+          if (data.download.state === 'error' && data.download.error) {
+            setUpdateError(data.download.error);
+          }
+        }
+      } catch {
+        // Ignore transient poll error
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, [installerDownload?.state]);
 
   useEffect(() => {
     if (detectedUpdate) setUpdateResult(detectedUpdate);
@@ -768,6 +815,67 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
       setUpdateError(err instanceof Error ? err.message : String(err));
     } finally {
       setApplyingUpdate(false);
+    }
+  };
+
+  const handleDownloadAndInstall = async (asset: ReleaseInstallerAsset) => {
+    if (!asset.browserDownloadUrl) return;
+    setUpdateError(null);
+    try {
+      const res = await fetch('/api/local/update/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assetName: asset.name,
+          browserDownloadUrl: asset.browserDownloadUrl,
+          apiAssetUrl: asset.apiAssetUrl ?? '',
+          githubToken: updateSource.githubToken,
+          autoLaunch: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        download?: InstallerDownloadStatus;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      setInstallerDownload(
+        data.download ?? {
+          state: 'downloading',
+          assetName: asset.name,
+          downloadedBytes: 0,
+          totalBytes: asset.size || 0,
+          percent: 0,
+          filePath: null,
+          error: null,
+        },
+      );
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRelaunchInstaller = async () => {
+    setUpdateError(null);
+    try {
+      const res = await fetch('/api/local/update/launch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        download?: InstallerDownloadStatus;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      if (data.download) setInstallerDownload(data.download);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -1409,60 +1517,149 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                           </pre>
                         )}
                         {updateResult.updateAvailable && (
-                          <div className="mt-2.5 flex flex-wrap gap-2">
-                            {updateResult.canAutoApply && !confirmApplyUpdate && (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmApplyUpdate(true)}
-                                disabled={applyingUpdate}
-                                className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2EC486] px-3 py-1.5 text-xs font-semibold text-[#0A0D12] hover:opacity-90 disabled:opacity-50"
-                              >
-                                <RefreshCw
-                                  className={`h-3.5 w-3.5 ${applyingUpdate ? 'animate-spin' : ''}`}
-                                />
-                                <span>
-                                  {applyingUpdate
-                                    ? 'Installation en cours…'
-                                    : 'Installer la mise à jour automatiquement'}
-                                </span>
-                              </button>
-                            )}
-                            {updateResult.canAutoApply && confirmApplyUpdate && (
-                              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#D4AF5F]/45 bg-[#D4AF5F]/12 px-2.5 py-1.5">
-                                <span className="text-[11px] text-[#F3EFE6]">
-                                  Confirmer le téléchargement &amp; la mise à jour locale ?
-                                </span>
+                          <div className="mt-2.5 space-y-2">
+                            <div className="flex flex-wrap gap-2">
+                              {updateResult.canDownloadInstall && updateResult.installerAsset && (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setConfirmApplyUpdate(false);
-                                    void handleApplyUpdate();
-                                  }}
+                                  onClick={() =>
+                                    void handleDownloadAndInstall(updateResult.installerAsset!)
+                                  }
+                                  disabled={installerDownload?.state === 'downloading'}
+                                  className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2EC486] px-3 py-1.5 text-xs font-semibold text-[#0A0D12] hover:opacity-90 disabled:opacity-60"
+                                >
+                                  <Download
+                                    className={`h-3.5 w-3.5 ${
+                                      installerDownload?.state === 'downloading'
+                                        ? 'animate-bounce'
+                                        : ''
+                                    }`}
+                                  />
+                                  <span>
+                                    {installerDownload?.state === 'downloading'
+                                      ? `Téléchargement… ${installerDownload.percent} %`
+                                      : `Télécharger & installer (${updateResult.platformLabel ?? 'Bureau'}${
+                                          updateResult.installerAsset.size > 0
+                                            ? ` · ${(updateResult.installerAsset.size / 1048576).toFixed(0)} Mo`
+                                            : ''
+                                        })`}
+                                  </span>
+                                </button>
+                              )}
+
+                              {updateResult.canAutoApply && !confirmApplyUpdate && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmApplyUpdate(true)}
                                   disabled={applyingUpdate}
-                                  className="pressable cursor-pointer rounded-md bg-[#2EC486] px-2.5 py-1 text-[11px] font-semibold text-[#0A0D12]"
+                                  className={`pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                                    updateResult.canDownloadInstall
+                                      ? 'border border-white/15 bg-[#0A0D12] text-[#F3EFE6] hover:border-[#2EC486]/50'
+                                      : 'bg-[#2EC486] text-[#0A0D12] hover:opacity-90'
+                                  }`}
                                 >
-                                  Confirmer
+                                  <RefreshCw
+                                    className={`h-3.5 w-3.5 ${applyingUpdate ? 'animate-spin' : ''}`}
+                                  />
+                                  <span>
+                                    {applyingUpdate
+                                      ? 'Mise à jour Git…'
+                                      : updateResult.canDownloadInstall
+                                        ? 'Ou mettre à jour via Git'
+                                        : 'Installer la mise à jour automatiquement'}
+                                  </span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmApplyUpdate(false)}
-                                  className="cursor-pointer rounded-md border border-white/15 px-2 py-1 text-[11px] text-[#9AA5B4] hover:text-[#F3EFE6]"
+                              )}
+
+                              {updateResult.canAutoApply && confirmApplyUpdate && (
+                                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#D4AF5F]/45 bg-[#D4AF5F]/12 px-2.5 py-1.5">
+                                  <span className="text-[11px] text-[#F3EFE6]">
+                                    Confirmer le git pull &amp; build local ?
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmApplyUpdate(false);
+                                      void handleApplyUpdate();
+                                    }}
+                                    disabled={applyingUpdate}
+                                    className="pressable cursor-pointer rounded-md bg-[#2EC486] px-2.5 py-1 text-[11px] font-semibold text-[#0A0D12]"
+                                  >
+                                    Confirmer
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmApplyUpdate(false)}
+                                    className="cursor-pointer rounded-md border border-white/15 px-2 py-1 text-[11px] text-[#9AA5B4] hover:text-[#F3EFE6]"
+                                  >
+                                    Annuler
+                                  </button>
+                                </div>
+                              )}
+
+                              {isSafeHttpsUrl(updateResult.releasePageUrl ?? updateResult.downloadUrl) && (
+                                <a
+                                  href={(updateResult.releasePageUrl ?? updateResult.downloadUrl)!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF5F]/35 bg-[#D4AF5F]/10 px-2.5 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/20"
                                 >
-                                  Annuler
-                                </button>
+                                  <span>Page GitHub</span>
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
+                            </div>
+
+                            {/* Live Installer Download Progress / Launch Status */}
+                            {installerDownload && installerDownload.state !== 'idle' && (
+                              <div className="rounded-lg border border-white/10 bg-[#0A0D12]/80 p-2.5">
+                                {installerDownload.state === 'downloading' && (
+                                  <>
+                                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                                      <span className="truncate font-mono text-[#F3EFE6]">
+                                        {installerDownload.assetName}
+                                      </span>
+                                      <span className="shrink-0 font-mono font-semibold tabular-nums text-[#2EC486]">
+                                        {installerDownload.percent} % ·{' '}
+                                        {(installerDownload.downloadedBytes / 1048576).toFixed(1).replace('.', ',')}
+                                        {installerDownload.totalBytes > 0
+                                          ? ` / ${(installerDownload.totalBytes / 1048576).toFixed(1).replace('.', ',')} Mo`
+                                          : ' Mo'}
+                                      </span>
+                                    </div>
+                                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                      <div
+                                        className="h-full rounded-full bg-[#2EC486] transition-all duration-200"
+                                        style={{ width: `${Math.max(4, installerDownload.percent)}%` }}
+                                      />
+                                    </div>
+                                  </>
+                                )}
+                                {(installerDownload.state === 'ready' ||
+                                  installerDownload.state === 'launched') && (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-[#2EC486]">
+                                        {installerDownload.state === 'launched'
+                                          ? 'Installeur téléchargé et lancé automatiquement !'
+                                          : 'Installeur téléchargé et prêt !'}
+                                      </div>
+                                      {installerDownload.filePath && (
+                                        <div className="truncate font-mono text-[10px] text-[#9AA5B4]">
+                                          {installerDownload.filePath}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleRelaunchInstaller()}
+                                      className="pressable shrink-0 cursor-pointer rounded-md border border-[#2EC486]/45 bg-[#2EC486]/15 px-2.5 py-1 text-[11px] font-semibold text-[#2EC486] hover:bg-[#2EC486]/25"
+                                    >
+                                      Relancer l&apos;installeur
+                                    </button>
+                                  </div>
+                                )}
                               </div>
-                            )}
-                            {isSafeHttpsUrl(updateResult.downloadUrl) && (
-                              <a
-                                href={updateResult.downloadUrl!}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF5F]/45 bg-[#D4AF5F]/15 px-3 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                                <span>Télécharger la release</span>
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
                             )}
                           </div>
                         )}

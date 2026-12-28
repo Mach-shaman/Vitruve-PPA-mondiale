@@ -1,11 +1,19 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "releasedAt": "2026-12-28",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.8.0",
+      "date": "2026-12-28",
+      "highlights": [
+        "Mise à jour en 1 clic directement dans l'application bureau (sans passer par GitHub) : détection automatique de l'installeur exact pour votre OS (Windows Setup/Portable, macOS Apple Silicon/Intel .dmg, Linux AppImage/deb)",
+        "Téléchargement intégré avec barre de progression en direct (compatible dépôt public et privé), vérification stricte d'origine GitHub et lancement automatique de l'installeur depuis le popup ou l'onglet Mises à jour"
+      ]
+    },
     {
       "version": "1.7.1",
       "date": "2026-12-28",

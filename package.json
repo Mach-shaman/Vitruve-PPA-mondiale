@@ -1,7 +1,7 @@
 {
   "name": "vitruve-ppa",
   "private": true,
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Vitruve PPA — Observatoire 3D du pouvoir d'achat mondial, inflation, fiscalité expatrié et MNBC",
   "homepage": "https://github.com/Mach-shaman/Vitruve-PPA-mondiale",
   "author": {

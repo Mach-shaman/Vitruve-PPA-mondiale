@@ -88,6 +88,7 @@ import { MethodModal } from './components/MethodModal';
 import {
   ConnectUpdateModal,
   type HubTab,
+  type InstallerDownloadStatus,
   type UpdateCheckResult,
 } from './components/ConnectUpdateModal';
 import { VitruvianScene3D } from './components/VitruvianScene3D';
@@ -177,6 +178,79 @@ export default function App() {
   const [connectInitialTab, setConnectInitialTab] = useState<HubTab>('ai');
   const [detectedUpdate, setDetectedUpdate] = useState<UpdateCheckResult | null>(null);
   const [updatePopupOpen, setUpdatePopupOpen] = useState<boolean>(false);
+  const [popupDownload, setPopupDownload] = useState<InstallerDownloadStatus | null>(null);
+  const [popupDownloadError, setPopupDownloadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (popupDownload?.state !== 'downloading') return;
+    let cancelled = false;
+    const poll = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/local/update/download-status');
+        if (!res.ok) return;
+        const data = (await res.json()) as { ok?: boolean; download?: InstallerDownloadStatus };
+        if (!cancelled && data.ok && data.download) {
+          setPopupDownload(data.download);
+          if (data.download.state === 'error' && data.download.error) {
+            setPopupDownloadError(data.download.error);
+          }
+        }
+      } catch {
+        // Ignore transient poll error
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, [popupDownload?.state]);
+
+  const handlePopupDownloadInstall = useCallback(async () => {
+    const asset = detectedUpdate?.installerAsset;
+    if (!asset?.browserDownloadUrl) return;
+    soundEngine.playUiTick();
+    setPopupDownloadError(null);
+    let githubToken = '';
+    try {
+      githubToken = globalThis.sessionStorage?.getItem('vitruve_gh_token_session_v1') ?? '';
+    } catch {
+      // Ignore storage access errors
+    }
+    try {
+      const res = await fetch('/api/local/update/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assetName: asset.name,
+          browserDownloadUrl: asset.browserDownloadUrl,
+          apiAssetUrl: asset.apiAssetUrl ?? '',
+          githubToken,
+          autoLaunch: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        download?: InstallerDownloadStatus;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      setPopupDownload(
+        data.download ?? {
+          state: 'downloading',
+          assetName: asset.name,
+          downloadedBytes: 0,
+          totalBytes: asset.size || 0,
+          percent: 0,
+          filePath: null,
+          error: null,
+        },
+      );
+    } catch (err) {
+      setPopupDownloadError(err instanceof Error ? err.message : String(err));
+    }
+  }, [detectedUpdate]);
 
   // Silent background check for app updates on startup (+ every 4 hours)
   useEffect(() => {
@@ -1283,30 +1357,80 @@ export default function App() {
                   </p>
                 )}
 
+                {popupDownloadError && (
+                  <p className="mt-2 rounded-lg border border-[#E5534B]/40 bg-[#E5534B]/12 px-2.5 py-1.5 text-[11px] text-[#F27972]">
+                    {popupDownloadError}
+                  </p>
+                )}
+
+                {popupDownload && popupDownload.state === 'downloading' && (
+                  <div className="mt-2.5 rounded-lg border border-white/10 bg-[#0A0D12]/80 p-2">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                      <span className="truncate text-[#F3EFE6]">{popupDownload.assetName}</span>
+                      <span className="shrink-0 font-semibold tabular-nums text-[#2EC486]">
+                        {popupDownload.percent} %
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-[#2EC486] transition-all duration-200"
+                        style={{ width: `${Math.max(4, popupDownload.percent)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {popupDownload &&
+                  (popupDownload.state === 'ready' || popupDownload.state === 'launched') && (
+                    <div className="mt-2.5 rounded-lg border border-[#2EC486]/40 bg-[#2EC486]/10 px-2.5 py-1.5 text-[11px] text-[#2EC486]">
+                      Installeur téléchargé et lancé automatiquement !
+                    </div>
+                  )}
+
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playUiTick();
-                        setUpdatePopupOpen(false);
-                        setConnectInitialTab('updates');
-                        setConnectOpen(true);
-                      }}
-                      className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2EC486] px-3 py-1.5 text-xs font-semibold text-[#0A0D12] hover:opacity-90"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>Mettre à jour</span>
-                    </button>
-                    {detectedUpdate.downloadUrl &&
-                      /^https:\/\//i.test(detectedUpdate.downloadUrl) && (
+                    {detectedUpdate.canDownloadInstall &&
+                    detectedUpdate.installerAsset &&
+                    !detectedUpdate.isSimulated ? (
+                      <button
+                        type="button"
+                        onClick={() => void handlePopupDownloadInstall()}
+                        disabled={popupDownload?.state === 'downloading'}
+                        className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2EC486] px-3 py-1.5 text-xs font-semibold text-[#0A0D12] hover:opacity-90 disabled:opacity-60"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>
+                          {popupDownload?.state === 'downloading'
+                            ? `Téléchargement… ${popupDownload.percent} %`
+                            : `Installer v${detectedUpdate.latestVersion}`}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiTick();
+                          setUpdatePopupOpen(false);
+                          setConnectInitialTab('updates');
+                          setConnectOpen(true);
+                        }}
+                        className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2EC486] px-3 py-1.5 text-xs font-semibold text-[#0A0D12] hover:opacity-90"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Mettre à jour</span>
+                      </button>
+                    )}
+                    {(detectedUpdate.releasePageUrl ?? detectedUpdate.downloadUrl) &&
+                      /^https:\/\//i.test(
+                        (detectedUpdate.releasePageUrl ?? detectedUpdate.downloadUrl)!,
+                      ) && (
                         <a
-                          href={detectedUpdate.downloadUrl}
+                          href={(detectedUpdate.releasePageUrl ?? detectedUpdate.downloadUrl)!}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0D12] px-2.5 py-1.5 text-[11px] text-[#F3EFE6] hover:border-[#D4AF5F]/50"
                         >
-                          <span>Release</span>
+                          <span>GitHub</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}

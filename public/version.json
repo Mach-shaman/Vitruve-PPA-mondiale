@@ -1,11 +1,18 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "releasedAt": "2026-12-28",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.7.1",
+      "date": "2026-12-28",
+      "highlights": [
+        "Ajout du lien direct vers le projet GitHub (Mach-shaman/Vitruve-PPA-mondiale) dans la barre supérieure et la fenêtre Méthode"
+      ]
+    },
     {
       "version": "1.7.0",
       "date": "2026-12-28",

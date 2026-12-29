@@ -248,7 +248,7 @@ export function InflationErosionPanel({
           <div>
             <div className="flex items-center gap-1.5">
               <Flame className="h-4 w-4 text-[#E5534B]" />
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold leading-tight text-[#F3EFE6]">
+              <h2 className="font-display text-xl font-semibold leading-tight text-[#F3EFE6]">
                 Érosion de l&apos;épargne
               </h2>
               <button
@@ -260,7 +260,7 @@ export function InflationErosionPanel({
                 className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   ipcHelpOpen
                     ? 'bg-[#E5534B]/25 text-[#F27972]'
-                    : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
+                    : 'text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6]'
                 }`}
               >
                 <HelpCircle className="h-3.5 w-3.5" />
@@ -313,7 +313,7 @@ export function InflationErosionPanel({
                 <button
                   type="button"
                   onClick={() => setInputInFrancs(false)}
-                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
                     !inputInFrancs
                       ? 'bg-[#D4AF5F] text-[#0A0D12]'
                       : 'text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -327,7 +327,7 @@ export function InflationErosionPanel({
                     setFrancText(String(Math.round(amount * FRF_PER_EUR)));
                     setInputInFrancs(true);
                   }}
-                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
                     inputInFrancs
                       ? 'bg-[#D4AF5F] text-[#0A0D12]'
                       : 'text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -471,7 +471,7 @@ export function InflationErosionPanel({
               aria-label="Parcourir l'érosion année par année"
               className="vitruve-slider flex-1"
             />
-            <span className="font-mono text-[10.5px] font-semibold tabular-nums text-[#F3EFE6]">
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#F3EFE6]">
               {analysis.activeYear}
             </span>
           </div>
@@ -538,9 +538,9 @@ export function InflationErosionPanel({
           {/* Animated SVG Erosion Chart */}
           {chart && (
             <div className="rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5">
-              <div className="flex items-center justify-between text-[10.5px] text-[#9AA5B4]">
+              <div className="flex items-center justify-between text-[11px] text-[#9AA5B4]">
                 <span>Pouvoir d&apos;achat réel (base 100 en {analysis.startYear})</span>
-                <div className="flex items-center gap-2 font-mono text-[9.5px]">
+                <div className="flex items-center gap-2 font-mono text-[10px]">
                   <span className="flex items-center gap-1 text-[#F27972]">
                     <span className="h-1.5 w-2.5 rounded-full bg-[#E5534B]" />
                     Cash
@@ -826,7 +826,7 @@ export function InflationErosionPanel({
               <button
                 type="button"
                 onClick={onOpenCommodities}
-                className="pressable inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-medium text-[#D4AF5F] hover:underline"
+                className="pressable inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-[#D4AF5F] hover:underline"
               >
                 <span>Détail</span>
                 <ArrowRight className="h-3 w-3" />
@@ -874,7 +874,7 @@ export function InflationErosionPanel({
           <h3 className="text-xs font-semibold text-[#F3EFE6]">
             Comparer l&apos;érosion par pays (depuis {startYear})
           </h3>
-          <span className="font-mono text-[10.5px] tabular-nums text-[#9AA5B4]">
+          <span className="font-mono text-[11px] tabular-nums text-[#9AA5B4]">
             {filteredRanking.length} pays
           </span>
         </div>
@@ -925,10 +925,10 @@ export function InflationErosionPanel({
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="w-5 shrink-0 font-mono text-[10px] tabular-nums text-[#9AA5B4]/75">
+                    <span className="w-5 shrink-0 font-mono text-[10px] tabular-nums text-[#9AA5B4]">
                       #{idx + 1}
                     </span>
-                    <span className="flex h-6 min-w-[2.6rem] shrink-0 items-center justify-center rounded border border-white/10 bg-[#11161F] px-1 font-mono text-[10.5px] font-semibold text-[#F3EFE6]">
+                    <span className="flex h-6 min-w-[2.6rem] shrink-0 items-center justify-center rounded border border-white/10 bg-[#11161F] px-1 font-mono text-[11px] font-semibold text-[#F3EFE6]">
                       {getDisplayCode(item.record, catalogScope)}
                     </span>
                     <div className="min-w-0">

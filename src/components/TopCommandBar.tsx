@@ -55,13 +55,13 @@ interface TopCommandBarProps {
 function formatMacroPct(val: number | null | undefined): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
   const sign = val > 0 ? '+' : '';
-  return `${sign}${val.toFixed(1).replace('.', ',')} %`;
+  return `${sign}${val.toFixed(1).replace('.', ',')}\u202F%`;
 }
 
 function formatQuarterPct(val: number): string {
   const decimals = val !== 0 && Math.abs(val) < 0.05 ? 2 : 1;
   const formatted = Math.abs(val) < 0.005 ? '0,0' : val.toFixed(decimals).replace('.', ',');
-  return `${val > 0 ? '+' : ''}${formatted}%`;
+  return `${val > 0 ? '+' : ''}${formatted}\u202F%`;
 }
 
 export function TopCommandBar({
@@ -170,7 +170,7 @@ export function TopCommandBar({
         </div>
         <div className="leading-tight">
           <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-            <h1 className="font-[family-name:var(--font-display)] text-xl font-semibold leading-none tracking-tight text-[#F3EFE6] sm:text-2xl">
+            <h1 className="font-display text-xl font-semibold leading-none tracking-tight text-[#F3EFE6] sm:text-2xl">
               Vitruve
             </h1>
             <span className="font-mono text-[11px] text-[#D4AF5F] sm:text-xs">PPA</span>
@@ -182,14 +182,14 @@ export function TopCommandBar({
       </div>
 
       {/* Reference currency selector + Reference amount input + Live Regime */}
-      <div className="order-3 flex w-full min-w-0 items-center gap-1.5 sm:gap-2 lg:order-2 lg:w-auto lg:flex-1 lg:justify-center">
+      <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2 lg:order-2 lg:w-auto lg:flex-1 lg:justify-center">
         <div className="relative min-w-0 flex-1 lg:flex-initial" ref={dropdownRef}>
           <button
             type="button"
             onClick={() => setDropdownOpen((prev) => !prev)}
             aria-haspopup="listbox"
             aria-expanded={dropdownOpen}
-            className="pressable flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#D4AF5F]/30 bg-[#11161F] px-2.5 py-1 text-left hover:border-[#D4AF5F]/60 hover:bg-[#171E2A] sm:h-[42px] sm:px-3 lg:w-[235px] xl:w-[295px]"
+            className="pressable flex h-10 w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#D4AF5F]/30 bg-[#11161F] px-2.5 py-1 text-left hover:border-[#D4AF5F]/60 hover:bg-[#171E2A] sm:h-[42px] sm:px-3 lg:w-[235px] xl:w-[295px]"
           >
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-6 min-w-[2.4rem] shrink-0 items-center justify-center rounded-md border border-[#D4AF5F]/25 bg-[#D4AF5F]/10 px-1.5 font-mono text-[11px] font-semibold text-[#D4AF5F] sm:h-7 sm:min-w-[2.65rem] sm:text-xs">
@@ -210,7 +210,7 @@ export function TopCommandBar({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {refRecord && (
-              <span className="hidden rounded-md bg-[#0A0D12] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-[#9AA5B4] xl:inline-block">
+              <span className="hidden rounded-md bg-[#0A0D12] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#9AA5B4] xl:inline-block">
                 CPL {refRecord.liveCplUsd.toFixed(0)}
               </span>
             )}
@@ -378,7 +378,7 @@ export function TopCommandBar({
               <div className="flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap sm:gap-1.5 sm:text-xs">
                 <span>{refRegime.labelFr}</span>
                 {refMacro?.inflationYoYPct !== null && refMacro?.inflationYoYPct !== undefined && (
-                  <span className="hidden font-mono text-[10.5px] tabular-nums opacity-85 sm:inline">
+                  <span className="hidden font-mono text-[11px] tabular-nums opacity-85 sm:inline">
                     {formatMacroPct(refMacro.inflationYoYPct)}
                   </span>
                 )}
@@ -428,7 +428,7 @@ export function TopCommandBar({
                     <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F3EFE6]">
                       {formatMacroPct(refMacro?.inflationYoYPct)}
                     </div>
-                    <div className="font-mono text-[9.5px] text-[#9AA5B4]">
+                    <div className="font-mono text-[10px] text-[#9AA5B4]">
                       {refMacro?.inflationSource ?? 'FMI'} · {refMacro?.inflationPeriod || '2026'}
                     </div>
                   </div>
@@ -437,7 +437,7 @@ export function TopCommandBar({
                     <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F3EFE6]">
                       {formatMacroPct(refMacro?.gdpGrowthPct)}
                     </div>
-                    <div className="font-mono text-[9.5px] text-[#9AA5B4]">
+                    <div className="font-mono text-[10px] text-[#9AA5B4]">
                       {refMacro?.gdpSource ?? 'FMI'} · {refMacro?.gdpPeriod || '2026'}
                     </div>
                   </div>
@@ -446,7 +446,7 @@ export function TopCommandBar({
                 {/* Live Official Quarterly GDP Strip (4 latest quarters Q/Q: OCDE QNA / Eurostat / FMI QNEA) */}
                 {refMacro?.quarterlyGdp && refMacro.quarterlyGdp.length > 0 && (
                   <div className="mt-2 rounded-lg border border-white/10 bg-[#0A0D12]/65 p-2">
-                    <div className="flex items-center justify-between text-[9.5px] text-[#9AA5B4]">
+                    <div className="flex items-center justify-between text-[10px] text-[#9AA5B4]">
                       <span>PIB trimestriel (T/T)</span>
                       <span className="font-mono">
                         {refMacro.quarterlyGdpSource ?? 'OCDE'} Live
@@ -466,8 +466,8 @@ export function TopCommandBar({
                             key={q.period}
                             className={`rounded border px-1 py-1 text-center font-mono ${tone}`}
                           >
-                            <div className="text-[8.5px] opacity-80">{shortLabel}</div>
-                            <div className="text-[10.5px] font-bold tabular-nums">
+                            <div className="text-[10px] opacity-80">{shortLabel}</div>
+                            <div className="text-[11px] font-bold tabular-nums">
                               {formatQuarterPct(q.value)}
                             </div>
                           </div>
@@ -493,7 +493,7 @@ export function TopCommandBar({
                                 onClick={() => setSdrHelpOpen((prev) => !prev)}
                                 data-tooltip="C'est quoi les DTS ?"
                                 aria-label="Explication des DTS (Droits de Tirage Spéciaux)"
-                                className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white/15 text-[9px] text-[#9AA5B4] hover:border-[#D4AF5F]/50 hover:text-[#D4AF5F]"
+                                className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white/15 text-[10px] text-[#9AA5B4] hover:border-[#D4AF5F]/50 hover:text-[#D4AF5F]"
                               >
                                 ?
                               </button>
@@ -504,13 +504,13 @@ export function TopCommandBar({
                               </span>
                               {refMacro.sdrRatioPct !== null && refMacro.sdrRatioPct !== undefined && (
                                 <span
-                                  className={`rounded border px-1 py-px font-mono text-[9px] font-semibold ${sdrStatus.pillClass}`}
+                                  className={`rounded border px-1 py-px font-mono text-[10px] font-semibold ${sdrStatus.pillClass}`}
                                 >
                                   {refMacro.sdrRatioPct.toFixed(1).replace('.', ',')}%
                                 </span>
                               )}
                             </div>
-                            <div className="font-mono text-[9px] text-[#9AA5B4]">
+                            <div className="font-mono text-[10px] text-[#9AA5B4]">
                               Alloc. {formatSdrAmount(refMacro.sdrAllocationBn)} · {refMacro.sdrPeriod || 'FMI'}
                             </div>
                           </div>
@@ -523,7 +523,7 @@ export function TopCommandBar({
                           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#F3EFE6]">
                             {refMacro.publicDebtPctGdp.toFixed(1).replace('.', ',')} % PIB
                           </div>
-                          <div className="font-mono text-[9px] text-[#9AA5B4]">
+                          <div className="font-mono text-[10px] text-[#9AA5B4]">
                             Dette brute · FMI {refMacro.publicDebtPeriod || '2026'}
                           </div>
                         </div>
@@ -565,7 +565,7 @@ export function TopCommandBar({
                   </div>
 
                   {regimeCalcOpen && (
-                    <div className="mb-2 space-y-1.5 rounded-lg border border-[#D4AF5F]/25 bg-[#0A0D12]/80 p-2.5 text-[10.5px] leading-relaxed text-[#9AA5B4]">
+                    <div className="mb-2 space-y-1.5 rounded-lg border border-[#D4AF5F]/25 bg-[#0A0D12]/80 p-2.5 text-[11px] leading-relaxed text-[#9AA5B4]">
                       <p>
                         <strong className="text-[#F3EFE6]">Inflation (IPC sur 12 mois)</strong> : les
                         instituts (INSEE, OCDE, FMI) suivent un panier moyen (alimentation, logement,
@@ -614,7 +614,7 @@ export function TopCommandBar({
                             isCurrent ? 'bg-[#171E2A] text-[#F3EFE6]' : 'text-[#9AA5B4]'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
                             <span
                               className={`flex items-center gap-1.5 ${
                                 isCurrent ? 'font-semibold text-[#F3EFE6]' : 'font-medium text-[#F3EFE6]/90'
@@ -626,7 +626,7 @@ export function TopCommandBar({
                               />
                               <span>{r.labelFr}</span>
                             </span>
-                            <span className="font-mono text-[9.5px] opacity-85">{r.shortRuleFr}</span>
+                            <span className="font-mono text-[10px] opacity-85">{r.shortRuleFr}</span>
                           </div>
                           <p className="mt-0.5 pl-3 text-[10px] leading-snug text-[#9AA5B4]">
                             {r.explanationFr}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, Flame, HelpCircle, Layers, Pickaxe, Wheat, X } from 'lucide-react';
 import type {
@@ -20,6 +20,7 @@ interface CommoditiesPanelProps {
   onChangePeriod: (p: CommodityPeriodPreset) => void;
   selectedId: string | null;
   onSelectId: (id: string | null) => void;
+  isWideSidebar?: boolean;
 }
 
 type CategoryFilter = 'all' | 'energie' | 'alimentation' | 'metaux';
@@ -75,6 +76,7 @@ export function CommoditiesPanel({
   onChangePeriod,
   selectedId,
   onSelectId,
+  isWideSidebar = false,
 }: CommoditiesPanelProps) {
   const [catFilter, setCatFilter] = useState<CategoryFilter>('all');
 
@@ -113,16 +115,70 @@ export function CommoditiesPanel({
   );
 
   const periodLabel = period === '1y' ? 'sur 1 an' : `depuis ${period}`;
+  const isSideBySide = isWideSidebar && Boolean(selectedItem);
+  const pinSelectedCommodity = Boolean(selectedItem) && !isSideBySide;
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedItemRef = useRef<HTMLLIElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const timer = window.setTimeout(() => {
+      const container = listScrollRef.current;
+      const el = selectedItemRef.current;
+      if (!container || !el) return;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      if (eRect.top < cRect.top + 4 || eRect.bottom > cRect.bottom - 4) {
+        const targetTop = container.scrollTop + (eRect.top - cRect.top) - 8;
+        container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedId, pinSelectedCommodity]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      className={`flex min-h-0 flex-1 overflow-hidden ${
+        isSideBySide ? 'flex-row' : 'flex-col'
+      }`}
+    >
+      {/* Selected Commodity History Drawer */}
+      <AnimatePresence mode="wait">
+        {selectedItem && (
+          <div
+            className={
+              isSideBySide
+                ? 'order-2 flex min-h-0 w-[44%] min-w-[310px] max-w-[440px] shrink-0 flex-col overflow-y-auto border-l border-[#D4AF5F]/25'
+                : 'order-1 shrink-0 lg:order-2 lg:max-h-[42%] lg:min-h-0 lg:overflow-y-auto'
+            }
+          >
+            <CommodityDetailCard
+              key={`${selectedItem.id}-${period}`}
+              item={selectedItem}
+              refRecord={refRecord}
+              period={period}
+              sideBySide={isSideBySide}
+              onClose={() => onSelectId(null)}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Column: Header + Scrollable Commodity Cards */}
+      <div
+        className={
+          isSideBySide
+            ? 'order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+            : 'order-2 flex min-h-0 flex-1 flex-col overflow-hidden lg:order-1 lg:min-h-[180px]'
+        }
+      >
       {/* Clean Header + 3 Big Family Summary Cards */}
-      <div className="border-b border-white/10 px-4 pb-3 pt-3">
+      <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
               <Layers className="h-4 w-4 text-[#D4AF5F]" />
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold leading-tight text-[#F3EFE6]">
+              <h2 className="font-display text-xl font-semibold leading-tight text-[#F3EFE6]">
                 Matières premières
               </h2>
             </div>
@@ -135,9 +191,9 @@ export function CommoditiesPanel({
               data-tooltip="IPC = Indice des Prix à la Consommation (inflation officielle mesurée par l'État / Banque Mondiale)."
               className="cursor-help rounded-lg border border-white/10 bg-[#0A0D12]/80 px-2 py-1 text-right"
             >
-              <div className="flex items-center justify-end gap-1 text-[9.5px] text-[#9AA5B4]">
+              <div className="flex items-center justify-end gap-1 text-[10px] text-[#9AA5B4]">
                 <span>IPC officiel ({refRecord.countryNameFr})</span>
-                <HelpCircle className="h-2.5 w-2.5 text-[#9AA5B4]/75" />
+                <HelpCircle className="h-2.5 w-2.5 text-[#9AA5B4]" />
               </div>
               <div className="font-mono text-xs font-semibold tabular-nums text-[#F3EFE6]">
                 +{officialInflationPct.toFixed(1).replace('.', ',')}%
@@ -163,7 +219,7 @@ export function CommoditiesPanel({
                     : 'border-white/10 bg-[#0A0D12]/65 hover:border-white/25'
                 }`}
               >
-                <div className="flex items-center gap-1 text-[10.5px] text-[#9AA5B4]">
+                <div className="flex items-center gap-1 text-[11px] text-[#9AA5B4]">
                   {item.category === 'energie' && <Flame className="h-3 w-3 text-[#F59E0B]" />}
                   {item.category === 'alimentation' && <Wheat className="h-3 w-3 text-[#2EC486]" />}
                   {item.category === 'metaux' && <Pickaxe className="h-3 w-3 text-[#D4AF5F]" />}
@@ -175,7 +231,7 @@ export function CommoditiesPanel({
                 >
                   {formatSignedPct(stats.priceChangePct)}
                 </div>
-                <div className="text-[9.5px] text-[#9AA5B4]">{periodLabel}</div>
+                <div className="text-[10px] text-[#9AA5B4]">{periodLabel}</div>
               </button>
             );
           })}
@@ -227,7 +283,10 @@ export function CommoditiesPanel({
       </div>
 
       {/* Scrollable, Super-Readable Commodity Cards */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
+      <div
+        ref={listScrollRef}
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5"
+      >
         <ul className="space-y-1.5" role="list">
           {commodityRows.map(({ item, stats, priceRef, startPriceRef }) => {
             const isSelected = item.id === selectedId;
@@ -247,14 +306,18 @@ export function CommoditiesPanel({
                   : 'border-[#2EC486]/45 bg-[#2EC486]/12 text-[#2EC486]';
 
             return (
-              <motion.li key={item.id} layout>
+              <li
+                key={item.id}
+                ref={isSelected ? selectedItemRef : undefined}
+                className={isSelected && pinSelectedCommodity ? 'sticky bottom-0 top-0 z-10' : undefined}
+              >
                 <button
                   type="button"
                   onClick={() => onSelectId(isSelected ? null : item.id)}
                   aria-pressed={isSelected}
                   className={`pressable flex w-full cursor-pointer flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     isSelected
-                      ? 'border-[#D4AF5F]/70 bg-[#171E2A] shadow-lg shadow-black/30'
+                      ? 'vitruve-row-selected'
                       : 'border-white/[0.06] bg-[#0A0D12]/55 hover:border-[#D4AF5F]/35 hover:bg-[#141B26]'
                   }`}
                 >
@@ -269,7 +332,7 @@ export function CommoditiesPanel({
                           {item.nameFr}
                         </span>
                         {item.isSpotLive && (
-                          <span className="rounded bg-[#2EC486]/15 px-1 py-0.2 font-mono text-[9px] font-semibold text-[#2EC486]">
+                          <span className="rounded bg-[#2EC486]/15 px-1 py-0.2 font-mono text-[10px] font-semibold text-[#2EC486]">
                             LIVE
                           </span>
                         )}
@@ -288,7 +351,7 @@ export function CommoditiesPanel({
                         {formatSignedPct(stats.priceChangePct)}
                       </span>
                       {fasterThanCpi && (
-                        <span className="text-[9.5px] text-[#F27972]/90">
+                        <span className="text-[10px] text-[#F27972]/90">
                           &gt; inflation officielle
                         </span>
                       )}
@@ -296,7 +359,7 @@ export function CommoditiesPanel({
                   </div>
 
                   {/* Concrete Everyday Buying Power Comparison */}
-                  <div className="flex items-center justify-between gap-2 border-t border-white/[0.05] pt-1.5 text-[10.5px] text-[#9AA5B4]">
+                  <div className="flex items-center justify-between gap-2 border-t border-white/[0.05] pt-1.5 text-[11px] text-[#9AA5B4]">
                     <span className="truncate">
                       Pour {Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol} :{' '}
                       <strong className="font-mono text-[#F3EFE6]">
@@ -304,29 +367,17 @@ export function CommoditiesPanel({
                         {qtyNow >= 2 && !item.unitLabelFr.endsWith('s') && item.unitLabelFr !== 'kg' && item.unitLabelFr !== 'MMBtu' ? 's' : ''}
                       </strong>
                     </span>
-                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#9AA5B4]/80">
+                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#9AA5B4]">
                       vs {formatQty(qtyStart)} ({period === '1y' ? 'il y a 1 an' : period})
                     </span>
                   </div>
                 </button>
-              </motion.li>
+              </li>
             );
           })}
         </ul>
       </div>
-
-      {/* Selected Commodity History Drawer */}
-      <AnimatePresence mode="wait">
-        {selectedItem && (
-          <CommodityDetailCard
-            key={`${selectedItem.id}-${period}`}
-            item={selectedItem}
-            refRecord={refRecord}
-            period={period}
-            onClose={() => onSelectId(null)}
-          />
-        )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -335,11 +386,13 @@ function CommodityDetailCard({
   item,
   refRecord,
   period,
+  sideBySide = false,
   onClose,
 }: {
   item: CommodityRecord;
   refRecord: CurrencyPpaRecord;
   period: CommodityPeriodPreset;
+  sideBySide?: boolean;
   onClose: () => void;
 }) {
   const stats = useMemo(() => computeCommodityChange(item, period), [item, period]);
@@ -391,7 +444,11 @@ function CommodityDetailCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 10 }}
       transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-      className="border-t border-[#D4AF5F]/30 bg-[#11161F] px-4 py-3"
+      className={`bg-[#11161F] px-4 py-3 ${
+        sideBySide
+          ? 'border-0'
+          : 'border-b border-[#D4AF5F]/30 lg:border-b-0 lg:border-t'
+      }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div>

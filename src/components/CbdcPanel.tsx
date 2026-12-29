@@ -105,7 +105,7 @@ export function CbdcPanel({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Coins className="h-4 w-4 text-[#D4AF5F]" />
-            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-[#F3EFE6]">
+            <h2 className="font-display text-xl font-semibold text-[#F3EFE6]">
               MNBC · Monnaies numériques
             </h2>
             <button
@@ -142,7 +142,7 @@ export function CbdcPanel({
               programmables possibles) ; une MNBC <em>de gros</em> sert uniquement aux règlements
               entre banques.
             </p>
-            <p className="text-[10.5px] opacity-85">
+            <p className="text-[11px] opacity-85">
               Sources suivies : Atlantic Council CBDC Tracker, BCE, BRI (mBridge) et banques
               centrales nationales (état fin 2026).
             </p>
@@ -191,7 +191,7 @@ export function CbdcPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(chip.id)}
-                className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+                className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
                   active
                     ? 'border-[#D4AF5F]/55 bg-[#D4AF5F]/18 text-[#D4AF5F]'
                     : 'border-white/10 bg-[#0A0D12]/60 text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -283,13 +283,13 @@ export function CbdcPanel({
                       />
                       {meta.shortLabelFr}
                     </span>
-                    <span className="rounded border border-white/10 bg-[#11161F] px-1.5 py-px font-mono text-[9.5px] text-[#9AA5B4]">
+                    <span className="rounded border border-white/10 bg-[#11161F] px-1.5 py-px font-mono text-[10px] text-[#9AA5B4]">
                       {cbdc.targetBadge}
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-[#9AA5B4]">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#9AA5B4]">
                   <span className="inline-flex items-center gap-1 font-medium text-[#F3EFE6]/90">
                     <CalendarClock className="h-3 w-3 text-[#D4AF5F]" />
                     <span>{cbdc.timelineFr}</span>

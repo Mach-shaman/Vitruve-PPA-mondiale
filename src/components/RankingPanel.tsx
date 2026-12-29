@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowDownUp,
+  ChevronLeft,
+  ChevronRight,
   HelpCircle,
+  List,
   Search,
   Shield,
+  SlidersHorizontal,
   TrendingDown,
   TrendingUp,
   X,
@@ -44,6 +48,10 @@ interface RankingPanelProps {
   selectedCountryCode: string | null;
   onSelectCountry: (countryCode: string) => void;
   compactHeight?: boolean;
+  compactHeader?: boolean;
+  dockedSelectionOnly?: boolean;
+  listExpandedWithDrawer?: boolean;
+  onToggleListExpandedWithDrawer?: () => void;
 }
 
 const FILTER_OPTIONS: Array<{ id: RankingFilter; label: string }> = [
@@ -73,7 +81,7 @@ const SORT_CYCLE: RankingSort[] = ['power_desc', 'power_asc', 'trend_desc', 'alp
 
 function formatSigned(val: number): string {
   const sign = val > 0 ? '+' : '';
-  return `${sign}${val.toFixed(1).replace('.', ',')}%`;
+  return `${sign}${val.toFixed(1).replace('.', ',')}\u202F%`;
 }
 
 export function RankingPanel({
@@ -96,9 +104,18 @@ export function RankingPanel({
   selectedCountryCode,
   onSelectCountry,
   compactHeight = false,
+  compactHeader = false,
+  dockedSelectionOnly = false,
+  listExpandedWithDrawer = false,
+  onToggleListExpandedWithDrawer,
 }: RankingPanelProps) {
   const [taxHelpOpen, setTaxHelpOpen] = useState(false);
   const [ppaHelpOpen, setPpaHelpOpen] = useState(false);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedItemRef = useRef<HTMLLIElement | null>(null);
+  const showFullHeader = !compactHeader || filtersExpanded;
+  const activeFilterCount = (filter !== 'all' ? 1 : 0) + (taxFilter !== 'all' ? 1 : 0);
   const unitLabel = catalogScope === 'countries' ? 'pays' : 'devises';
   const refBadge = getDisplayCode(refRecord, catalogScope);
   const nextSort = () => {
@@ -106,34 +123,148 @@ export function RankingPanel({
     onChangeSort(SORT_CYCLE[(idx + 1) % SORT_CYCLE.length]);
   };
 
+  const selectedIdx = selectedCountryCode
+    ? items.findIndex((i) => i.countryCode === selectedCountryCode)
+    : -1;
+  const prevItem = selectedIdx > 0 ? items[selectedIdx - 1] : null;
+  const nextItem = selectedIdx >= 0 && selectedIdx < items.length - 1 ? items[selectedIdx + 1] : null;
+  const displayedItems =
+    dockedSelectionOnly && selectedIdx >= 0 ? [items[selectedIdx]] : items;
+
+  // Keep selected country scrolled cleanly into view inside the ranking list
+  useEffect(() => {
+    if (!selectedCountryCode) return;
+    const timer = window.setTimeout(() => {
+      const container = listScrollRef.current;
+      const el = selectedItemRef.current;
+      if (!container || !el) return;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      if (eRect.top < cRect.top + 4 || eRect.bottom > cRect.bottom - 4) {
+        const targetTop = container.scrollTop + (eRect.top - cRect.top) - 8;
+        container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedCountryCode, compactHeader]);
+
   return (
-    <div className={compactHeight ? 'flex shrink-0 flex-col' : 'flex min-h-0 flex-1 flex-col'}>
+    <div
+      className={
+        compactHeight
+          ? 'flex shrink-0 flex-col overflow-hidden'
+          : 'flex min-h-0 flex-1 flex-col overflow-hidden'
+      }
+    >
       {/* Ranking Header & Summary Strip */}
-      <div className="border-b border-white/10 px-4 pb-3.5 pt-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold text-[#F3EFE6]">
-              Classement niveau de vie
-            </h2>
-            <button
-              type="button"
-              onClick={() => setPpaHelpOpen((prev) => !prev)}
-              aria-expanded={ppaHelpOpen}
-              aria-label="Comprendre PPA et CPL"
-              data-tooltip="Qu'est-ce que PPA et CPL ?"
-              className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
-                ppaHelpOpen
-                  ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
-                  : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
+      <div
+        className={`shrink-0 border-b border-white/10 px-4 ${
+          showFullHeader ? 'pb-3.5 pt-4' : 'py-2'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h2
+              className={`truncate font-display font-semibold leading-tight text-[#F3EFE6] ${
+                showFullHeader ? 'text-xl' : 'text-lg'
               }`}
             >
-              <HelpCircle className="h-3.5 w-3.5" />
-            </button>
+              Classement niveau de vie
+            </h2>
+            {showFullHeader && (
+              <button
+                type="button"
+                onClick={() => setPpaHelpOpen((prev) => !prev)}
+                aria-expanded={ppaHelpOpen}
+                aria-label="Comprendre PPA et CPL"
+                data-tooltip="Qu'est-ce que PPA et CPL ?"
+                className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                  ppaHelpOpen
+                    ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
+                    : 'text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6]'
+                }`}
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-          <span className="font-mono text-xs tabular-nums text-[#9AA5B4]">
-            {items.length} / {totalCount} {unitLabel}
-          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {compactHeader && selectedIdx >= 0 && (
+              <div className="flex items-center rounded-md border border-white/10 bg-[#0A0D12]/70 p-0.5">
+                <button
+                  type="button"
+                  disabled={!prevItem}
+                  onClick={() => prevItem && onSelectCountry(prevItem.countryCode)}
+                  aria-label="Pays précédent dans le classement"
+                  data-tooltip={prevItem ? `Précédent : ${prevItem.countryNameFr}` : 'Début du classement'}
+                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!nextItem}
+                  onClick={() => nextItem && onSelectCountry(nextItem.countryCode)}
+                  aria-label="Pays suivant dans le classement"
+                  data-tooltip={nextItem ? `Suivant : ${nextItem.countryNameFr}` : 'Fin du classement'}
+                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            {compactHeader && onToggleListExpandedWithDrawer && (
+              <button
+                type="button"
+                onClick={onToggleListExpandedWithDrawer}
+                aria-expanded={listExpandedWithDrawer}
+                data-tooltip={
+                  listExpandedWithDrawer
+                    ? 'Recoller la fiche directement sous le pays sélectionné'
+                    : 'Afficher la liste complète au-dessus de la fiche'
+                }
+                className={`pressable inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  listExpandedWithDrawer
+                    ? 'border-[#D4AF5F]/50 bg-[#D4AF5F]/15 text-[#D4AF5F]'
+                    : 'border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
+                }`}
+              >
+                <List className="h-3 w-3" />
+                <span>Liste</span>
+              </button>
+            )}
+            {compactHeader ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !filtersExpanded;
+                  setFiltersExpanded(nextOpen);
+                  if (nextOpen && !listExpandedWithDrawer && onToggleListExpandedWithDrawer) {
+                    onToggleListExpandedWithDrawer();
+                  }
+                }}
+                aria-expanded={filtersExpanded}
+                data-tooltip={
+                  filtersExpanded ? 'Masquer les filtres pour voir la liste' : 'Afficher les seuils et filtres CRS/FATCA'
+                }
+                className={`pressable inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  filtersExpanded || activeFilterCount > 0
+                    ? 'border-[#D4AF5F]/50 bg-[#D4AF5F]/15 text-[#D4AF5F]'
+                    : 'border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>Filtres{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+              </button>
+            ) : (
+              <span className="font-mono text-xs tabular-nums text-[#9AA5B4]">
+                {items.length} / {totalCount} {unitLabel}
+              </span>
+            )}
+          </div>
         </div>
+        {showFullHeader && (
+          <>
         <AnimatePresence initial={false}>
           {ppaHelpOpen && (
             <motion.div
@@ -255,7 +386,7 @@ export function RankingPanel({
           role="group"
           aria-label="Filtrer par statut CRS et FATCA"
         >
-          <span className="mr-0.5 flex items-center gap-1 text-[10.5px] text-[#9AA5B4]">
+          <span className="mr-0.5 flex items-center gap-1 text-[11px] text-[#9AA5B4]">
             <Shield className="h-3 w-3 text-[#4F8FF7]" />
             <span>CRS/FATCA</span>
             <button
@@ -267,7 +398,7 @@ export function RankingPanel({
               className={`ml-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
                 taxHelpOpen
                   ? 'bg-[#4F8FF7]/25 text-[#8AB8FF]'
-                  : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
+                  : 'text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6]'
               }`}
             >
               <HelpCircle className="h-3.5 w-3.5" />
@@ -281,7 +412,7 @@ export function RankingPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChangeTaxFilter(opt.id)}
-                className={`pressable cursor-pointer whitespace-nowrap rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                className={`pressable cursor-pointer whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
                   active
                     ? 'bg-[#4F8FF7] text-[#0A0D12] shadow-sm'
                     : 'border border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:border-[#4F8FF7]/45 hover:text-[#F3EFE6]'
@@ -328,9 +459,11 @@ export function RankingPanel({
             </motion.div>
           )}
         </AnimatePresence>
+          </>
+        )}
 
         {/* Search & Sort Row */}
-        <div className="mt-2.5 flex items-center gap-2">
+        <div className={`${showFullHeader ? 'mt-2.5' : 'mt-1.5'} flex items-center gap-2`}>
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9AA5B4]" />
             <input
@@ -364,12 +497,15 @@ export function RankingPanel({
         </div>
       </div>
 
-      {/* Scrollable Ranking List */}
+      {/* Scrollable Ranking List (or Docked Selected Card directly fused to Detail Drawer) */}
       <div
+        ref={listScrollRef}
         className={
-          compactHeight
-            ? 'overflow-y-auto px-3 py-2'
-            : 'max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none'
+          dockedSelectionOnly
+            ? 'shrink-0 px-3 pb-0 pt-2'
+            : compactHeight
+              ? 'overflow-y-auto px-3 py-2'
+              : 'max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none'
         }
       >
         {items.length === 0 ? (
@@ -391,8 +527,8 @@ export function RankingPanel({
             </button>
           </div>
         ) : (
-          <ul className="space-y-1.5" role="list">
-            {items.map((item) => {
+          <ul className={dockedSelectionOnly ? '' : 'space-y-1.5'} role="list">
+            {displayedItems.map((item) => {
               const isSelected = item.countryCode === selectedCountryCode;
               const isPlus50 = item.pouvoirDeViePct >= 50;
               const isPlus10 = item.pouvoirDeViePct >= 10 && item.pouvoirDeViePct < 50;
@@ -416,27 +552,35 @@ export function RankingPanel({
                   : 'bg-[#E5534B]';
 
               return (
-                <motion.li
+                <li
                   key={item.countryCode}
-                  layout
-                  transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                  ref={isSelected ? selectedItemRef : undefined}
+                  className={isSelected && compactHeader ? 'sticky bottom-0 top-0 z-10' : undefined}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectCountry(item.countryCode)}
                     aria-pressed={isSelected}
-                    className={`pressable group flex w-full cursor-pointer flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                      isSelected
-                        ? 'border-[#D4AF5F]/65 bg-[#171E2A] shadow-lg shadow-black/30'
-                        : 'border-white/[0.06] bg-[#0A0D12]/55 hover:border-[#D4AF5F]/30 hover:bg-[#141B26]'
+                    className={`pressable group flex w-full cursor-pointer flex-col gap-1.5 border px-3 py-2.5 text-left transition-colors ${
+                      dockedSelectionOnly && isSelected
+                        ? 'vitruve-row-selected rounded-t-xl rounded-b-none border-b-0'
+                        : isSelected
+                          ? 'vitruve-row-selected rounded-xl'
+                          : 'rounded-xl border-white/[0.06] bg-[#0A0D12]/55 hover:border-[#D4AF5F]/30 hover:bg-[#141B26]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-[#9AA5B4]/75">
+                        <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-[#9AA5B4]">
                           #{item.rank}
                         </span>
-                        <span className="flex h-7 min-w-[3rem] shrink-0 items-center justify-center rounded-md border border-white/10 bg-[#11161F] px-1.5 font-mono text-[11px] font-semibold text-[#F3EFE6] group-hover:border-[#D4AF5F]/35">
+                        <span
+                          className={`flex h-7 min-w-[3rem] shrink-0 items-center justify-center rounded-md border px-1.5 font-mono text-[11px] font-semibold ${
+                            isSelected
+                              ? 'border-[#D4AF5F]/75 bg-[#D4AF5F]/20 text-[#D4AF5F]'
+                              : 'border-white/10 bg-[#11161F] text-[#F3EFE6] group-hover:border-[#D4AF5F]/35'
+                          }`}
+                        >
                           {getDisplayCode(item, catalogScope)}
                         </span>
                         <div className="min-w-0">
@@ -444,13 +588,18 @@ export function RankingPanel({
                             <span className="truncate text-sm font-medium text-[#F3EFE6]">
                               {item.countryNameFr}
                             </span>
+                            {isSelected && (
+                              <span className="shrink-0 rounded-full border border-[#D4AF5F]/60 bg-[#D4AF5F]/20 px-1.5 py-px font-mono text-[10px] font-semibold text-[#D4AF5F]">
+                                Actif
+                              </span>
+                            )}
                             <span
                               data-tooltip={
                                 item.dataSource === 'oecd'
                                   ? 'Source officielle : OCDE'
                                   : 'Source officielle : Banque Mondiale (ICP)'
                               }
-                              className={`shrink-0 rounded px-1 py-0.2 font-mono text-[9px] font-medium ${
+                              className={`shrink-0 rounded px-1 py-0.2 font-mono text-[10px] font-medium ${
                                 item.dataSource === 'oecd'
                                   ? 'bg-[#D4AF5F]/12 text-[#D4AF5F]/85'
                                   : 'bg-[#4F8FF7]/12 text-[#8AB8FF]'
@@ -459,7 +608,7 @@ export function RankingPanel({
                               {item.dataSource === 'oecd' ? 'OCDE' : 'BM'}
                             </span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-[#9AA5B4]">
+                          <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#9AA5B4]">
                             <span className="max-w-[115px] truncate">{item.currencyNameFr}</span>
                             <span className="text-[#9AA5B4]/40">·</span>
                             <span className="font-mono tabular-nums">
@@ -482,13 +631,13 @@ export function RankingPanel({
                                   <span
                                     data-tooltip={tax.crsNoteFr}
                                     data-tooltip-tone="blue"
-                                    className={`rounded px-1 py-0.2 font-mono text-[9px] font-medium ${crsClass}`}
+                                    className={`rounded px-1 py-0.2 font-mono text-[10px] font-medium ${crsClass}`}
                                   >
                                     {getCrsShortBadge(tax.crs, item.countryCode)}
                                   </span>
                                   <span
                                     data-tooltip={tax.fatcaNoteFr}
-                                    className={`rounded px-1 py-0.2 font-mono text-[9px] font-medium ${fatcaClass}`}
+                                    className={`rounded px-1 py-0.2 font-mono text-[10px] font-medium ${fatcaClass}`}
                                   >
                                     {getFatcaShortBadge(tax.fatca)}
                                   </span>
@@ -528,7 +677,7 @@ export function RankingPanel({
                           : 'text-[#F27972]';
                       return (
                         <div className="flex items-center justify-between gap-2.5 pl-7">
-                          <span className={`shrink-0 font-mono text-[10.5px] tabular-nums ${textTone}`}>
+                          <span className={`shrink-0 font-mono text-[11px] tabular-nums ${textTone}`}>
                             Équiv. {Math.round(equiv).toLocaleString('fr-FR')} {refRecord.symbol} (
                             {dSign}
                             {Math.round(Math.abs(delta)).toLocaleString('fr-FR')} {refRecord.symbol})
@@ -555,7 +704,7 @@ export function RankingPanel({
                       );
                     })()}
                   </button>
-                </motion.li>
+                </li>
               );
             })}
           </ul>

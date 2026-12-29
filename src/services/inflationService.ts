@@ -14,7 +14,9 @@ const WB_LATEST_ANNUAL = Math.min(2025, CURRENT_YEAR);
 const USE_LOCAL_WB_PROXY =
   import.meta.env.DEV ||
   (typeof globalThis.location !== 'undefined' &&
-    (globalThis.location.hostname === '127.0.0.1' || globalThis.location.hostname === 'localhost'));
+    (globalThis.location.hostname === '127.0.0.1' ||
+      globalThis.location.hostname === 'localhost' ||
+      globalThis.location.hostname.endsWith('.workers.dev')));
 
 const WB_BASE = USE_LOCAL_WB_PROXY ? '/api/wb' : 'https://api.worldbank.org';
 

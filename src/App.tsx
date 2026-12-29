@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { GlobalTooltipHost } from './components/GlobalTooltipHost';
 import {
@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Globe2,
+  GripVertical,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -58,6 +59,7 @@ import {
   computeRankings,
   filterAndSortRankings,
   formatSignedPct,
+  formatTaxPctFr,
   getDisplayCode,
   getMoodFromScore,
   getSphereSigle,
@@ -101,6 +103,16 @@ const CAMERA_PRESETS: Array<{ id: CameraPreset; label: string }> = [
   { id: 'visage', label: 'Focus pays' },
 ];
 
+const SIDEBAR_WIDTH_KEY = 'vitruve_sidebar_width_px_v1';
+const DEFAULT_SIDEBAR_WIDTH = 480;
+const MIN_SIDEBAR_WIDTH = 360;
+const MIN_STAGE_WIDTH = 260;
+
+function clampSidebarWidth(widthPx: number, viewportWidth: number): number {
+  const maxWidth = Math.max(MIN_SIDEBAR_WIDTH, Math.min(Math.floor(viewportWidth * 0.78), viewportWidth - MIN_STAGE_WIDTH));
+  return Math.max(MIN_SIDEBAR_WIDTH, Math.min(maxWidth, Math.round(widthPx)));
+}
+
 const SIM_PRESETS = [
   { label: '-100%', value: -100 },
   { label: '-50%', value: -50 },
@@ -132,6 +144,122 @@ export default function App() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
   const [drawerExpanded, setDrawerExpanded] = useState<boolean>(false);
+  const [ppaListOpen, setPpaListOpen] = useState<boolean>(false);
+
+  // Resizable right telemetry sidebar (desktop lg+)
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1440
+  );
+  const isDesktopSplit = viewportWidth >= 1024;
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    try {
+      const saved = globalThis.localStorage?.getItem(SIDEBAR_WIDTH_KEY);
+      if (saved) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed) && parsed >= MIN_SIDEBAR_WIDTH) {
+          return clampSidebarWidth(parsed, vw);
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return vw >= 1280 ? DEFAULT_SIDEBAR_WIDTH : 440;
+  });
+  const [isResizingSidebar, setIsResizingSidebar] = useState<boolean>(false);
+  const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const stageWidthPx = isDesktopSplit ? Math.max(0, viewportWidth - sidebarWidth - 10) : viewportWidth;
+  const isNarrowStage = stageWidthPx < 580;
+  const isWideSidebar = isDesktopSplit && sidebarWidth >= 760;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncViewportWidth = () => {
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      setViewportWidth(vw);
+      if (vw >= 1024) {
+        setSidebarWidth((prev) => clampSidebarWidth(prev, vw));
+      }
+    };
+    syncViewportWidth();
+    window.addEventListener('resize', syncViewportWidth);
+    const mq = window.matchMedia('(min-width: 1024px)');
+    mq.addEventListener('change', syncViewportWidth);
+    const ro = new ResizeObserver(syncViewportWidth);
+    ro.observe(document.documentElement);
+    return () => {
+      window.removeEventListener('resize', syncViewportWidth);
+      mq.removeEventListener('change', syncViewportWidth);
+      ro.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      globalThis.localStorage?.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [sidebarWidth]);
+
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      resizeDragRef.current = { startX: e.clientX, startWidth: sidebarWidth };
+      setIsResizingSidebar(true);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+    },
+    [sidebarWidth]
+  );
+
+  const handleResizePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = resizeDragRef.current;
+    if (!drag) return;
+    const deltaX = drag.startX - e.clientX; // dragging left increases right panel width
+    const nextWidth = clampSidebarWidth(drag.startWidth + deltaX, window.innerWidth);
+    setSidebarWidth(nextWidth);
+  }, []);
+
+  const handleResizePointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    setIsResizingSidebar(false);
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer capture release errors
+    }
+  }, []);
+
+  const handleResetSidebarWidth = useCallback(() => {
+    soundEngine.playUiTick();
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    setSidebarWidth(clampSidebarWidth(vw >= 1280 ? DEFAULT_SIDEBAR_WIDTH : 440, vw));
+  }, []);
+
+  const handleResizeKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setSidebarWidth((prev) => clampSidebarWidth(prev + 40, vw));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setSidebarWidth((prev) => clampSidebarWidth(prev - 40, vw));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setSidebarWidth(clampSidebarWidth(Math.floor(vw * 0.72), vw));
+    } else if (e.key === 'End' || e.key === '0') {
+      e.preventDefault();
+      setSidebarWidth(clampSidebarWidth(DEFAULT_SIDEBAR_WIDTH, vw));
+    }
+  }, []);
 
   const [panelView, setPanelView] = useState<PanelView>('ppa');
   const [filter, setFilter] = useState<RankingFilter>('all');
@@ -798,6 +926,7 @@ export default function App() {
         return;
       }
       const item = allRanked.find((r) => r.countryCode === countryCode);
+      setPpaListOpen(false);
       setSelectedCountryCode((prev) => {
         if (prev === countryCode) {
           soundEngine.playUiTick();
@@ -877,7 +1006,7 @@ export default function App() {
         title: rec.countryNameFr,
         badge: taxInfo?.foreignIncomeLabelFr ?? 'Régime fiscal',
         detail: taxInfo
-          ? `IR max ${taxInfo.pitTopPct}% · IS ${taxInfo.citPct}% · TVA ${taxInfo.vatPct}%`
+          ? `IR max ${formatTaxPctFr(taxInfo.pitTopPct)} · IS ${formatTaxPctFr(taxInfo.citPct)} · TVA ${formatTaxPctFr(taxInfo.vatPct)}`
           : 'Fiscalité expatrié et revenus internationaux',
         accentHex: '#2EC486',
       };
@@ -1066,7 +1195,7 @@ export default function App() {
   ]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0A0D12] text-[#F3EFE6] lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-full w-full max-w-full flex-col bg-[#0A0D12] text-[#F3EFE6] lg:h-full lg:max-h-dvh lg:overflow-hidden">
       <TopCommandBar
         records={visibleRecords}
         catalogScope={catalogScope}
@@ -1128,11 +1257,11 @@ export default function App() {
       )}
 
       {/* Main Split Observatory Workspace */}
-      <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <main className="flex min-h-0 w-full max-w-full flex-1 flex-col lg:flex-row lg:overflow-hidden">
         {/* Left / Center Stage: 3D Floating Vitruvian Man + Neural Network */}
         <section
           aria-label="Observatoire 3D Homme de Vitruve et réseau de neurones"
-          className="relative flex h-[500px] shrink-0 flex-col overflow-hidden border-b border-white/10 bg-[#0A0D12] sm:h-[560px] lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink lg:border-b-0 lg:border-r lg:border-[#D4AF5F]/15"
+          className="relative flex h-[500px] w-full shrink-0 flex-col overflow-hidden border-b border-white/10 bg-[#0A0D12] sm:h-[560px] lg:h-full lg:min-h-0 lg:w-auto lg:min-w-0 lg:flex-1 lg:shrink lg:border-b-0"
         >
           {/* Subtle architectural vignette */}
           <div
@@ -1180,8 +1309,12 @@ export default function App() {
             />
           </div>
 
-          {/* Top Floating Overlay: Mood HUD + Camera Preset Switcher (zero collision at any width) */}
-          <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col items-start gap-2 sm:inset-x-5 sm:top-4 sm:flex-row sm:items-start sm:justify-between">
+          {/* Top Floating Overlay: Mood HUD + Camera Preset Switcher (adapts to 3D stage width, zero collision) */}
+          <div
+            className={`pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col items-start gap-2 sm:inset-x-5 sm:top-4 ${
+              isNarrowStage ? '' : 'sm:flex-row sm:items-start sm:justify-between'
+            }`}
+          >
             {/* Top-Left Floating Mood / Context HUD */}
             <motion.div
               key={`${activeMood.state}-${activeContextLabel}`}
@@ -1206,7 +1339,7 @@ export default function App() {
                     </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-baseline gap-2 sm:mt-1">
-                    <span className="font-[family-name:var(--font-display)] text-xl font-semibold leading-none text-[#F3EFE6] sm:text-2xl">
+                    <span className="font-display text-xl font-semibold leading-none text-[#F3EFE6] sm:text-2xl">
                       {sovereignHudInfo.title}
                     </span>
                     <span
@@ -1236,7 +1369,7 @@ export default function App() {
                   </div>
 
                   <div className="mt-0.5 flex items-baseline gap-2.5 sm:mt-1 sm:gap-3">
-                    <span className="font-[family-name:var(--font-display)] text-xl font-semibold leading-none text-[#F3EFE6] sm:text-3xl">
+                    <span className="font-display text-xl font-semibold leading-none text-[#F3EFE6] sm:text-3xl">
                       {activeMood.labelFr}
                     </span>
                     {rawDisplayScorePct !== null && (
@@ -1258,7 +1391,7 @@ export default function App() {
                     const sign = diff >= 0 ? '+' : '-';
                     return (
                       <p
-                        className="mt-0.5 font-mono text-[10.5px] font-medium tabular-nums sm:text-[11px]"
+                        className="mt-0.5 font-mono text-[11px] font-medium tabular-nums sm:text-[11px]"
                         style={{ color: activeMood.accentHex }}
                       >
                         {Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol} →{' '}
@@ -1365,7 +1498,7 @@ export default function App() {
 
                 {popupDownload && popupDownload.state === 'downloading' && (
                   <div className="mt-2.5 rounded-lg border border-white/10 bg-[#0A0D12]/80 p-2">
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                       <span className="truncate text-[#F3EFE6]">{popupDownload.assetName}</span>
                       <span className="shrink-0 font-semibold tabular-nums text-[#2EC486]">
                         {popupDownload.percent} %
@@ -1446,7 +1579,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleDismissUpdatePopup(true)}
-                      className="cursor-pointer text-[11px] text-[#9AA5B4]/80 hover:text-[#F27972]"
+                      className="cursor-pointer text-[11px] text-[#9AA5B4] hover:text-[#F27972]"
                     >
                       Ignorer
                     </button>
@@ -1511,7 +1644,7 @@ export default function App() {
                     'Cliquer pour ouvrir oecd.org',
                   ].join('\n')}
                   data-tooltip-tone={dataset.meta.status === 'live' ? 'green' : undefined}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2 py-1 text-[10.5px] text-[#9AA5B4] transition-colors hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161F] px-2 py-1 text-[11px] text-[#9AA5B4] transition-colors hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
@@ -1641,7 +1774,7 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            <div className="mt-1.5 hidden items-center justify-between gap-4 text-[10px] text-[#9AA5B4]/80 sm:flex">
+            <div className="mt-1.5 hidden items-center justify-between gap-4 text-[10px] text-[#9AA5B4] sm:flex">
               <span className="flex min-w-0 items-center gap-1.5 truncate">
                 <Sparkles className="h-3 w-3 shrink-0 text-[#D4AF5F]" />
                 <span className="truncate">Cliquez sur une devise pour orienter le globe</span>
@@ -1651,10 +1784,45 @@ export default function App() {
           </div>
         </section>
 
+        {/* Interactive Resizable Split Handle (Desktop lg+: drag left to expand right info panel) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionner le panneau d'informations (glisser vers la gauche pour agrandir, double-clic pour réinitialiser)"
+          aria-valuemin={MIN_SIDEBAR_WIDTH}
+          aria-valuemax={typeof window !== 'undefined' ? Math.max(MIN_SIDEBAR_WIDTH, Math.floor(window.innerWidth * 0.78)) : 1100}
+          aria-valuenow={sidebarWidth}
+          tabIndex={0}
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerEnd}
+          onPointerCancel={handleResizePointerEnd}
+          onDoubleClick={handleResetSidebarWidth}
+          onKeyDown={handleResizeKeyDown}
+          data-tooltip="Glisser vers la gauche pour agrandir · Double-clic pour réinitialiser"
+          className={`group relative z-20 hidden w-2.5 shrink-0 cursor-col-resize touch-none select-none items-center justify-center border-x border-[#D4AF5F]/15 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF5F] lg:flex ${
+            isResizingSidebar
+              ? 'bg-[#D4AF5F]/25'
+              : 'bg-[#0A0D12]/90 hover:bg-[#D4AF5F]/15'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none flex h-12 w-3.5 items-center justify-center rounded-full border transition-all ${
+              isResizingSidebar
+                ? 'border-[#D4AF5F] bg-[#D4AF5F] text-[#0A0D12] shadow-md shadow-[#D4AF5F]/30'
+                : 'border-[#D4AF5F]/35 bg-[#11161F] text-[#D4AF5F]/80 group-hover:border-[#D4AF5F] group-hover:bg-[#D4AF5F]/20 group-hover:text-[#D4AF5F]'
+            }`}
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
+        </div>
+
         {/* Right Telemetry Panel: PPA Living Standard Ranking OR Face au BTC (₿) */}
         <aside
           aria-label="Classement comparatif des devises en parité de pouvoir d'achat et face au Bitcoin"
-          className="flex min-h-0 w-full flex-col bg-[#11161F]/70 lg:w-[440px] xl:w-[480px]"
+          style={{ '--vitruve-sidebar-w': `${sidebarWidth}px` } as CSSProperties}
+          className="flex min-h-0 w-full max-w-full shrink-0 flex-col overflow-hidden bg-[#11161F]/70 lg:h-full lg:w-[var(--vitruve-sidebar-w)]"
         >
           {/* Top 7-Tab Mode Switch — Unified Calm Chrome with Single Vitruvian Gold Accent */}
           <div
@@ -1686,7 +1854,7 @@ export default function App() {
                         setPanelView(tab.id);
                       }
                     }}
-                    className={`pressable min-h-[32px] cursor-pointer rounded-lg px-2 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                    className={`pressable min-h-[32px] cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
                         : 'border border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
@@ -1720,7 +1888,7 @@ export default function App() {
                         setPanelView(tab.id);
                       }
                     }}
-                    className={`pressable min-h-[32px] cursor-pointer rounded-lg px-2 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                    className={`pressable min-h-[32px] cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
                         : 'border border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]'
@@ -1776,17 +1944,31 @@ export default function App() {
 
           {panelView === 'ppa' ? (() => {
             const compactListWithDrawer = Boolean(selectedTarget) && filteredRanked.length <= 3;
+            const isSideBySide = isWideSidebar && Boolean(selectedTarget) && !drawerExpanded;
+            const isDockedToSelection =
+              Boolean(selectedTarget) &&
+              isDesktopSplit &&
+              !isSideBySide &&
+              !drawerExpanded &&
+              !ppaListOpen &&
+              search.trim() === '';
             return (
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div
+                className={`flex min-h-0 flex-1 overflow-hidden ${
+                  isSideBySide ? 'flex-row' : 'flex-col'
+                }`}
+              >
                 <AnimatePresence mode="wait">
                   {selectedTarget && (
                     <div
                       className={
-                        drawerExpanded
-                          ? 'order-1 min-h-0 flex-1 overflow-y-auto lg:order-2'
-                          : compactListWithDrawer
-                            ? 'order-1 shrink-0 lg:order-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto'
-                            : 'order-1 shrink-0 lg:order-2 lg:max-h-[60%] lg:overflow-y-auto'
+                        isSideBySide
+                          ? 'order-2 flex min-h-0 w-[46%] min-w-[330px] max-w-[480px] shrink-0 flex-col overflow-y-auto border-l border-[#D4AF5F]/20'
+                          : drawerExpanded
+                            ? 'order-1 min-h-0 flex-1 overflow-y-auto lg:order-2'
+                            : isDockedToSelection || compactListWithDrawer
+                              ? 'order-1 shrink-0 lg:order-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto'
+                              : 'order-1 shrink-0 lg:order-2 lg:max-h-[54%] lg:min-h-0 lg:overflow-y-auto'
                       }
                     >
                       <CurrencyDetailDrawer
@@ -1801,6 +1983,8 @@ export default function App() {
                         budget={refAmount}
                         onChangeBudget={handleChangeRefAmountPreset}
                         expanded={drawerExpanded}
+                        sideBySide={isSideBySide}
+                        dockedToSelection={isDockedToSelection}
                         onToggleExpand={() => {
                           soundEngine.playUiTick();
                           setDrawerExpanded((prev) => !prev);
@@ -1813,6 +1997,7 @@ export default function App() {
                         onClose={() => {
                           soundEngine.playUiTick();
                           setDrawerExpanded(false);
+                          setPpaListOpen(false);
                           setSelectedCountryCode(null);
                         }}
                       />
@@ -1822,11 +2007,13 @@ export default function App() {
 
                 <div
                   className={
-                    drawerExpanded && selectedTarget
-                      ? 'order-2 hidden min-h-0 flex-1 flex-col lg:order-1'
-                      : compactListWithDrawer
-                        ? 'order-2 flex shrink-0 flex-col lg:order-1'
-                        : 'order-2 flex min-h-0 flex-1 flex-col lg:order-1 lg:min-h-[200px]'
+                    isSideBySide
+                      ? 'order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                      : drawerExpanded && selectedTarget
+                        ? 'order-2 hidden min-h-0 flex-1 flex-col overflow-hidden lg:order-1'
+                        : isDockedToSelection || compactListWithDrawer
+                          ? 'order-2 flex shrink-0 flex-col overflow-hidden lg:order-1'
+                          : 'order-2 flex min-h-0 flex-1 flex-col overflow-hidden lg:order-1 lg:min-h-[180px]'
                   }
                 >
                   <RankingPanel
@@ -1857,7 +2044,14 @@ export default function App() {
                     onChangeSearch={setSearch}
                     selectedCountryCode={selectedTarget?.countryCode ?? null}
                     onSelectCountry={handleSelectCountry}
-                    compactHeight={compactListWithDrawer}
+                    compactHeight={(compactListWithDrawer || isDockedToSelection) && !isSideBySide}
+                    compactHeader={Boolean(selectedTarget) && !isSideBySide && isDesktopSplit}
+                    dockedSelectionOnly={isDockedToSelection}
+                    listExpandedWithDrawer={ppaListOpen}
+                    onToggleListExpandedWithDrawer={() => {
+                      soundEngine.playUiTick();
+                      setPpaListOpen((prev) => !prev);
+                    }}
                   />
                 </div>
               </div>
@@ -1942,6 +2136,7 @@ export default function App() {
                 soundEngine.playUiTick();
                 setSelectedCommodityId(id);
               }}
+              isWideSidebar={isWideSidebar}
             />
           ) : panelView === 'tax' ? (
             <TaxPanel
@@ -1998,6 +2193,7 @@ export default function App() {
               onChangeSearch={setBtcSearch}
               selectedCountryCode={btcSelectedCountryCode}
               onSelectCountry={handleSelectCountry}
+              isWideSidebar={isWideSidebar}
             />
           )}
         </aside>

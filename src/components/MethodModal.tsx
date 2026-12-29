@@ -39,7 +39,7 @@ export function MethodModal({ open, onClose, meta }: MethodModalProps) {
               <div>
                 <h2
                   id="method-modal-title"
-                  className="font-[family-name:var(--font-display)] text-3xl font-semibold text-[#F3EFE6]"
+                  className="font-display text-3xl font-semibold text-[#F3EFE6]"
                 >
                   Méthode PPA &amp; Données OCDE
                 </h2>

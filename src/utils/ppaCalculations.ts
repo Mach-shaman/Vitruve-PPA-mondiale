@@ -480,10 +480,14 @@ export function computeGlobalRefScore(ranked: RankedCurrency[]): GlobalRefScore 
 
 export function formatSignedPct(val: number): string {
   if (!Number.isFinite(val) || Math.abs(val) < 0.05) {
-    return '0,0 %';
+    return '0,0\u202F%';
   }
   const formattedAbs = PCT_FORMATTER.format(Math.abs(val));
-  return val > 0 ? `+${formattedAbs} %` : `-${formattedAbs} %`;
+  return val > 0 ? `+${formattedAbs}\u202F%` : `-${formattedAbs}\u202F%`;
+}
+
+export function formatTaxPctFr(val: number): string {
+  return `${String(val).replace('.', ',')}\u202F%`;
 }
 
 export function formatCurrencyAmount(val: number, symbol: string): string {

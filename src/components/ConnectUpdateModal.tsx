@@ -906,7 +906,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                   <Plug className="h-4 w-4 text-[#D4AF5F]" />
                   <h2
                     id="connect-modal-title"
-                    className="font-[family-name:var(--font-display)] text-2xl font-semibold text-[#F3EFE6]"
+                    className="font-display text-2xl font-semibold text-[#F3EFE6]"
                   >
                     Connecteurs, IA &amp; Mises à jour
                   </h2>
@@ -982,7 +982,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                       <span className="font-medium text-[#D4AF5F]">
                         1. Choisissez votre moteur d&apos;inférence IA
                       </span>
-                      <span className="text-[10.5px] text-[#9AA5B4]">
+                      <span className="text-[11px] text-[#9AA5B4]">
                         OpenAI · Anthropic · Gemini · Local 100 % privé
                       </span>
                     </div>
@@ -1017,7 +1017,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
 
                     <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <label className="block">
-                        <span className="text-[10.5px] text-[#9AA5B4]">URL du serveur IA</span>
+                        <span className="text-[11px] text-[#9AA5B4]">URL du serveur IA</span>
                         <input
                           type="text"
                           value={aiConfig.endpointUrl}
@@ -1029,7 +1029,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                         />
                       </label>
                       <label className="block">
-                        <span className="text-[10.5px] text-[#9AA5B4]">Nom du modèle</span>
+                        <span className="text-[11px] text-[#9AA5B4]">Nom du modèle</span>
                         <input
                           type="text"
                           value={aiConfig.model}
@@ -1044,7 +1044,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
 
                     <div className="mt-2.5 flex flex-wrap items-end gap-2">
                       <label className="min-w-[200px] flex-1">
-                        <span className="text-[10.5px] text-[#9AA5B4]">
+                        <span className="text-[11px] text-[#9AA5B4]">
                           Clé API (optionnelle en local · session uniquement, effacée à la fermeture)
                         </span>
                         <div className="mt-1 flex items-center gap-1.5">
@@ -1129,7 +1129,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                           key={q.label}
                           type="button"
                           onClick={() => setAiPrompt(q.prompt)}
-                          className="pressable cursor-pointer rounded-md border border-white/10 bg-[#11161F] px-2 py-1 text-[10.5px] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
+                          className="pressable cursor-pointer rounded-md border border-white/10 bg-[#11161F] px-2 py-1 text-[11px] text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
                         >
                           {q.label}
                         </button>
@@ -1193,7 +1193,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                             <button
                               type="button"
                               onClick={() => copyText('ai-resp', aiResponse)}
-                              className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] text-[#9AA5B4] hover:text-[#F3EFE6]"
+                              className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#9AA5B4] hover:text-[#F3EFE6]"
                             >
                               {copiedId === 'ai-resp' ? (
                                 <Check className="h-3 w-3 text-[#2EC486]" />
@@ -1205,7 +1205,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                             <button
                               type="button"
                               onClick={handleOpenInObsidian}
-                              className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] text-[#D4AF5F] hover:underline"
+                              className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#D4AF5F] hover:underline"
                             >
                               <BookMarked className="h-3 w-3" />
                               <span>Envoyer vers Obsidian</span>
@@ -1251,7 +1251,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                           key={item.id}
                           type="button"
                           onClick={() => setMcpTarget(item.id)}
-                          className={`pressable cursor-pointer rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+                          className={`pressable cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                             mcpTarget === item.id
                               ? 'border-[#D4AF5F]/55 bg-[#D4AF5F]/18 text-[#D4AF5F]'
                               : 'border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/35 hover:text-[#F3EFE6]'
@@ -1311,7 +1311,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                       <button
                         type="button"
                         onClick={() => copyText('cli-cmds', cliSnippet)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] text-[#D4AF5F] hover:underline"
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#D4AF5F] hover:underline"
                       >
                         {copiedId === 'cli-cmds' ? (
                           <Check className="h-3 w-3 text-[#2EC486]" />
@@ -1393,7 +1393,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                             {bridgeStatus?.channel ?? 'stable'}
                           </span>
                         </div>
-                        <div className="mt-1 font-mono text-[10.5px] text-[#9AA5B4]">
+                        <div className="mt-1 font-mono text-[11px] text-[#9AA5B4]">
                           {bridgeStatus?.git.isGitRepo
                             ? `Mode local Git (${bridgeStatus.git.branch} · #${bridgeStatus.git.commit}) — mise à jour auto 1-clic active`
                             : 'Mode local / bureau — vérification GitHub Releases ou manifeste distant'}
@@ -1429,7 +1429,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                     {/* Configurable Source for Developer Releases (triggers local popup on new version) */}
                     <div className="mt-3 grid grid-cols-1 gap-2 border-t border-white/10 pt-3 sm:grid-cols-2">
                       <label className="block">
-                        <span className="text-[10.5px] text-[#9AA5B4]">
+                        <span className="text-[11px] text-[#9AA5B4]">
                           Dépôt GitHub (public ou privé : owner/vitruve-ppa)
                         </span>
                         <input
@@ -1443,7 +1443,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                         />
                       </label>
                       <label className="block">
-                        <span className="text-[10.5px] text-[#9AA5B4]">
+                        <span className="text-[11px] text-[#9AA5B4]">
                           Jeton GitHub (optionnel · lecture seule si dépôt privé)
                         </span>
                         <div className="mt-1 flex items-center gap-1.5">
@@ -1472,7 +1472,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                         </div>
                       </label>
                       <label className="block sm:col-span-2">
-                        <span className="text-[10.5px] text-[#9AA5B4]">
+                        <span className="text-[11px] text-[#9AA5B4]">
                           Ou URL directe d&apos;un manifeste `version.json` (déclenche le popup local dès que la version augmente)
                         </span>
                         <input
@@ -1702,7 +1702,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                             <span className="font-mono text-xs font-semibold text-[#F3EFE6]">
                               v{entry.version}
                             </span>
-                            <span className="font-mono text-[10.5px] text-[#9AA5B4]">
+                            <span className="font-mono text-[11px] text-[#9AA5B4]">
                               {entry.date}
                             </span>
                           </div>

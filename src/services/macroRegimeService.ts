@@ -28,7 +28,9 @@ const IMF_FA_SDR_URL =
 const USE_LOCAL_WB_PROXY =
   import.meta.env.DEV ||
   (typeof globalThis.location !== 'undefined' &&
-    (globalThis.location.hostname === '127.0.0.1' || globalThis.location.hostname === 'localhost'));
+    (globalThis.location.hostname === '127.0.0.1' ||
+      globalThis.location.hostname === 'localhost' ||
+      globalThis.location.hostname.endsWith('.workers.dev')));
 
 const WB_BASE = USE_LOCAL_WB_PROXY ? '/api/wb' : 'https://api.worldbank.org';
 

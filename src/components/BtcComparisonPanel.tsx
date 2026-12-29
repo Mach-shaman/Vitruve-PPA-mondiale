@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import type {
@@ -32,6 +32,7 @@ interface BtcComparisonPanelProps {
   onChangeSearch: (q: string) => void;
   selectedCountryCode: string | null;
   onSelectCountry: (countryCode: string) => void;
+  isWideSidebar?: boolean;
 }
 
 const SORT_TABS: Array<{ id: BtcSort; label: string }> = [
@@ -61,6 +62,7 @@ export function BtcComparisonPanel({
   onChangeSearch,
   selectedCountryCode,
   onSelectCountry,
+  isWideSidebar = false,
 }: BtcComparisonPanelProps) {
   const btcPriceInRef = btc.priceUsd * refRecord.liveFxPerUsd;
   const amountInBtc = btcPriceInRef > 0 ? refAmount / btcPriceInRef : 0;
@@ -78,18 +80,83 @@ export function BtcComparisonPanel({
         ? 'Coinbase Spot Live'
         : 'Instantané BTC';
 
+  const isSideBySide = isWideSidebar && Boolean(selectedItem);
+  const compactBtcHeader = Boolean(selectedItem) && !isSideBySide;
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedItemRef = useRef<HTMLLIElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedCountryCode) return;
+    const timer = window.setTimeout(() => {
+      const container = listScrollRef.current;
+      const el = selectedItemRef.current;
+      if (!container || !el) return;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      if (eRect.top < cRect.top + 4 || eRect.bottom > cRect.bottom - 4) {
+        const targetTop = container.scrollTop + (eRect.top - cRect.top) - 8;
+        container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedCountryCode, compactBtcHeader]);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      className={`flex min-h-0 flex-1 overflow-hidden ${
+        isSideBySide ? 'flex-row' : 'flex-col'
+      }`}
+    >
+      {/* Selected Currency-vs-BTC Detail Drawer (top on mobile, bottom on narrow desktop, right column on wide sidebar) */}
+      <AnimatePresence mode="wait">
+        {selectedItem && (
+          <div
+            className={
+              isSideBySide
+                ? 'order-2 flex min-h-0 w-[46%] min-w-[330px] max-w-[460px] shrink-0 flex-col overflow-y-auto border-l border-[#F7931A]/25'
+                : 'order-1 shrink-0 lg:order-2 lg:max-h-[48%] lg:min-h-0 lg:overflow-y-auto'
+            }
+          >
+            <BtcDetailCard
+              key={selectedItem.record.countryCode}
+              item={selectedItem}
+              refRecord={refRecord}
+              refAmount={refAmount}
+              amountInBtc={amountInBtc}
+              amountInSats={amountInSats}
+              sideBySide={isSideBySide}
+              onClose={() => onSelectCountry(selectedItem.record.countryCode)}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Left / Main Column: Live BTC Header + Scrollable Currency Ranking */}
+      <div
+        className={
+          isSideBySide
+            ? 'order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+            : 'order-2 flex min-h-0 flex-1 flex-col overflow-hidden lg:order-1 lg:min-h-[180px]'
+        }
+      >
       {/* Live Bitcoin Ticker & Conversion Header */}
-      <div className="border-b border-white/10 px-4 pb-3 pt-3">
-        <div className="rounded-xl border border-[#F7931A]/35 bg-gradient-to-br from-[#F7931A]/12 via-[#11161F] to-[#0A0D12] p-3">
+      <div
+        className={`shrink-0 border-b border-white/10 px-4 ${
+          compactBtcHeader ? 'py-2' : 'pb-3 pt-3'
+        }`}
+      >
+        <div
+          className={`rounded-xl border border-[#F7931A]/35 bg-gradient-to-br from-[#F7931A]/12 via-[#11161F] to-[#0A0D12] ${
+            compactBtcHeader ? 'px-2.5 py-2' : 'p-3'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#F7931A]/50 bg-[#F7931A]/18 font-mono text-sm font-bold text-[#F7931A]">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#F7931A]/50 bg-[#F7931A]/18 font-mono text-sm font-bold text-[#F7931A]">
                 ₿
               </span>
-              <div>
-                <div className="flex items-baseline gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-2">
                   <span className="font-mono text-base font-semibold tabular-nums text-[#F3EFE6]">
                     {formatCompactPrice(btcPriceInRef, refRecord.symbol)}
                   </span>
@@ -101,32 +168,34 @@ export function BtcComparisonPanel({
                     {formatSignedPct(btc.change24hPct)} 24h
                   </span>
                 </div>
-                <div className="text-[10.5px] text-[#9AA5B4]">
+                <div className="truncate text-[11px] text-[#9AA5B4]">
                   1 BTC = {Math.round(btc.priceUsd).toLocaleString('fr-FR')} $ · {sourceLabel}
                 </div>
               </div>
             </div>
-            <span className="font-mono text-[11px] tabular-nums text-[#9AA5B4]">
+            <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#9AA5B4]">
               {items.length}/{totalCount}
             </span>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
-            <span className="text-[#9AA5B4]">
-              Votre montant ({Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol}) :
-            </span>
-            <span className="font-mono font-semibold tabular-nums text-[#F7931A]">
-              {amountInBtc.toFixed(5).replace('.', ',')} BTC ·{' '}
-              <span className="text-[#F3EFE6]/85">
-                {amountInSats.toLocaleString('fr-FR')} sats
+          {!compactBtcHeader && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
+              <span className="text-[#9AA5B4]">
+                Votre montant ({Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol}) :
               </span>
-            </span>
-          </div>
+              <span className="font-mono font-semibold tabular-nums text-[#F7931A]">
+                {amountInBtc.toFixed(5).replace('.', ',')} BTC ·{' '}
+                <span className="text-[#F3EFE6]/85">
+                  {amountInSats.toLocaleString('fr-FR')} sats
+                </span>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Sort Pills */}
         <div
-          className="mt-2.5 flex flex-wrap items-center gap-1.5"
+          className={`${compactBtcHeader ? 'mt-1.5' : 'mt-2.5'} flex flex-wrap items-center gap-1.5`}
           role="tablist"
           aria-label="Mode de comparaison face au Bitcoin"
         >
@@ -176,7 +245,10 @@ export function BtcComparisonPanel({
       </div>
 
       {/* Scrollable BTC Ranking List */}
-      <div className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none">
+      <div
+        ref={listScrollRef}
+        className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto px-3 py-2.5 lg:max-h-none"
+      >
         <ul className="space-y-1.5" role="list">
           {items.map((item) => {
             const isSelected = item.record.countryCode === selectedCountryCode;
@@ -204,10 +276,10 @@ export function BtcComparisonPanel({
                   : 'bg-[#E5534B]';
 
             return (
-              <motion.li
+              <li
                 key={item.record.countryCode}
-                layout
-                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                ref={isSelected ? selectedItemRef : undefined}
+                className={isSelected && compactBtcHeader ? 'sticky bottom-0 top-0 z-10' : undefined}
               >
                 <button
                   type="button"
@@ -215,13 +287,13 @@ export function BtcComparisonPanel({
                   aria-pressed={isSelected}
                   className={`pressable group flex w-full cursor-pointer flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     isSelected
-                      ? 'border-[#F7931A]/70 bg-[#171E2A] shadow-lg shadow-black/30'
+                      ? 'vitruve-row-selected-btc'
                       : 'border-white/[0.06] bg-[#0A0D12]/55 hover:border-[#F7931A]/35 hover:bg-[#141B26]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-[#9AA5B4]/75">
+                      <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-[#9AA5B4]">
                         #{item.rank}
                       </span>
                       <span className="flex h-7 w-12 shrink-0 items-center justify-center rounded-md border border-white/10 bg-[#11161F] font-mono text-[11px] font-semibold text-[#F3EFE6] group-hover:border-[#F7931A]/40">
@@ -231,7 +303,7 @@ export function BtcComparisonPanel({
                         <div className="truncate text-sm font-medium text-[#F3EFE6]">
                           {item.record.countryNameFr}
                         </div>
-                        <div className="truncate font-mono text-[10.5px] tabular-nums text-[#9AA5B4]">
+                        <div className="truncate font-mono text-[11px] tabular-nums text-[#9AA5B4]">
                           1 BTC = {formatCompactPrice(item.btcPriceLocal, item.record.symbol)}
                         </div>
                       </div>
@@ -255,7 +327,7 @@ export function BtcComparisonPanel({
                   </div>
 
                   <div className="flex items-center justify-between gap-2.5 pl-7">
-                    <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-[#F7931A]/90">
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#F7931A]/90">
                       1 BTC ≈ {formatCompactPrice(item.oneBtcPpaPowerInRef, refRecord.symbol)} PPA
                     </span>
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
@@ -266,26 +338,12 @@ export function BtcComparisonPanel({
                     </div>
                   </div>
                 </button>
-              </motion.li>
+              </li>
             );
           })}
         </ul>
       </div>
-
-      {/* Selected Currency-vs-BTC Detail Drawer */}
-      <AnimatePresence mode="wait">
-        {selectedItem && (
-          <BtcDetailCard
-            key={selectedItem.record.countryCode}
-            item={selectedItem}
-            refRecord={refRecord}
-            refAmount={refAmount}
-            amountInBtc={amountInBtc}
-            amountInSats={amountInSats}
-            onClose={() => onSelectCountry(selectedItem.record.countryCode)}
-          />
-        )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -296,6 +354,7 @@ function BtcDetailCard({
   refAmount,
   amountInBtc,
   amountInSats,
+  sideBySide = false,
   onClose,
 }: {
   item: BtcCurrencyComparison;
@@ -303,6 +362,7 @@ function BtcDetailCard({
   refAmount: number;
   amountInBtc: number;
   amountInSats: number;
+  sideBySide?: boolean;
   onClose: () => void;
 }) {
   const svgChart = useMemo(() => {
@@ -342,7 +402,11 @@ function BtcDetailCard({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 10, scale: 0.98 }}
       transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-      className="border-t border-[#F7931A]/30 bg-[#11161F] px-4 py-3"
+      className={`bg-[#11161F] px-4 py-3 ${
+        sideBySide
+          ? 'border-0'
+          : 'border-b border-[#F7931A]/30 lg:border-b-0 lg:border-t'
+      }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div>
@@ -358,10 +422,10 @@ function BtcDetailCard({
               const tax = getCountryTaxTransparency(item.record.countryCode);
               return (
                 <>
-                  <span className="rounded bg-[#4F8FF7]/14 px-1 py-0.2 font-mono text-[9.5px] text-[#8AB8FF]">
+                  <span className="rounded bg-[#4F8FF7]/14 px-1 py-0.2 font-mono text-[10px] text-[#8AB8FF]">
                     {getCrsShortBadge(tax.crs, item.record.countryCode)}
                   </span>
-                  <span className="rounded bg-[#D4AF5F]/14 px-1 py-0.2 font-mono text-[9.5px] text-[#E8C97A]">
+                  <span className="rounded bg-[#D4AF5F]/14 px-1 py-0.2 font-mono text-[10px] text-[#E8C97A]">
                     {getFatcaShortBadge(tax.fatca)}
                   </span>
                 </>
@@ -404,7 +468,7 @@ function BtcDetailCard({
 
       <div className="mt-2 grid grid-cols-3 gap-2">
         <div className="rounded-lg border border-white/10 bg-[#0A0D12]/60 p-2">
-          <div className="text-[10.5px] text-[#9AA5B4]">vs BTC (1 an)</div>
+          <div className="text-[11px] text-[#9AA5B4]">vs BTC (1 an)</div>
           <div
             className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
               item.fiatVsBtc1YPct >= 0 ? 'text-[#2EC486]' : 'text-[#E5534B]'
@@ -414,7 +478,7 @@ function BtcDetailCard({
           </div>
         </div>
         <div className="rounded-lg border border-white/10 bg-[#0A0D12]/60 p-2">
-          <div className="text-[10.5px] text-[#9AA5B4]">vs BTC (2021)</div>
+          <div className="text-[11px] text-[#9AA5B4]">vs BTC (2021)</div>
           <div
             className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
               item.fiatVsBtcSince2021Pct >= 0 ? 'text-[#2EC486]' : 'text-[#E5534B]'
@@ -424,7 +488,7 @@ function BtcDetailCard({
           </div>
         </div>
         <div className="rounded-lg border border-white/10 bg-[#0A0D12]/60 p-2">
-          <div className="text-[10.5px] text-[#9AA5B4]">1 {item.record.symbol} en sats</div>
+          <div className="text-[11px] text-[#9AA5B4]">1 {item.record.symbol} en sats</div>
           <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#F3EFE6]">
             {item.satsPerUnitLocal >= 10
               ? Math.round(item.satsPerUnitLocal).toLocaleString('fr-FR')
@@ -435,7 +499,7 @@ function BtcDetailCard({
 
       {/* Historical 1 BTC Price in Local Currency */}
       <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/60 p-2.5">
-        <div className="flex items-center justify-between text-[10.5px] text-[#9AA5B4]">
+        <div className="flex items-center justify-between text-[11px] text-[#9AA5B4]">
           <span>Cours d&apos;1 BTC en {item.record.currencyCode} (2021 → Live)</span>
           <span className="font-mono text-[#F7931A]">₿ / {item.record.currencyCode}</span>
         </div>

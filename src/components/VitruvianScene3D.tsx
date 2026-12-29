@@ -253,7 +253,7 @@ export function VitruvianScene3D({
     }
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(initialWidth, initialHeight);
+    renderer.setSize(initialWidth, initialHeight, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -285,9 +285,17 @@ export function VitruvianScene3D({
     }
 
     // 3. Camera & Controls
+    const computeResponsiveZoom = (w: number, h: number): number => {
+      const aspect = w / Math.max(h, 1);
+      // Keep the entire globe + outer golden armillary rings framed horizontally as the stage narrows
+      return Math.max(0.26, Math.min(1, aspect / 1.18));
+    };
+
     const startPreset = CAMERA_PRESETS.vitruve;
     const camera = new THREE.PerspectiveCamera(startPreset.fov, initialWidth / initialHeight, 0.1, 60);
     camera.position.set(startPreset.position[0], startPreset.position[1], startPreset.position[2]);
+    camera.zoom = computeResponsiveZoom(initialWidth, initialHeight);
+    camera.updateProjectionMatrix();
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -503,22 +511,20 @@ export function VitruvianScene3D({
     };
     motionQuery.addEventListener('change', handleMotionChange);
 
-    // 9. ResizeObserver
+    // 9. ResizeObserver + live frame sync for butter-smooth 60fps drag resizing
     let containerWidth = initialWidth;
     let containerHeight = initialHeight;
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const w = Math.max(Math.floor(entry.contentRect.width), 1);
-      const h = Math.max(Math.floor(entry.contentRect.height), 1);
+    const syncRendererSize = (w: number, h: number): void => {
+      if (w === containerWidth && h === containerHeight) return;
       containerWidth = w;
       containerHeight = h;
 
       camera.aspect = w / h;
+      camera.zoom = computeResponsiveZoom(w, h);
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
 
       if (composer) {
         composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -527,6 +533,14 @@ export function VitruvianScene3D({
       if (bloomPass) {
         bloomPass.resolution.set(w, h);
       }
+    };
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.max(Math.floor(entry.contentRect.width), 1);
+      const h = Math.max(Math.floor(entry.contentRect.height), 1);
+      syncRendererSize(w, h);
     });
     resizeObserver.observe(container);
 
@@ -545,6 +559,13 @@ export function VitruvianScene3D({
 
     const animate = (now: number): void => {
       rafId = window.requestAnimationFrame(animate);
+
+      // Sync size immediately during pointer drag so planet scales with zero frame lag
+      const liveW = Math.max(container.clientWidth, 1);
+      const liveH = Math.max(container.clientHeight, 1);
+      if (liveW !== containerWidth || liveH !== containerHeight) {
+        syncRendererSize(liveW, liveH);
+      }
 
       const rawDelta = (now - lastNow) * 0.001;
       lastNow = now;
@@ -728,8 +749,8 @@ export function VitruvianScene3D({
     return (
       <div className="relative flex h-full w-full items-center justify-center bg-[#0A0D12] text-center text-[#F3EFE6]/70">
         <div className="max-w-sm rounded-2xl border border-[#D4AF5F]/20 bg-[#121620]/80 px-6 py-5 backdrop-blur-md">
-          <p className="font-serif text-lg text-[#E8C97A]">Scène 3D Vitruve</p>
-          <p className="mt-1 text-sm text-[#F3EFE6]/65">{webglError}</p>
+          <p className="font-display text-lg font-semibold text-[#E8C97A]">Scène 3D Vitruve</p>
+          <p className="mt-1 text-sm text-[#9AA5B4]">{webglError}</p>
         </div>
       </div>
     );
@@ -766,7 +787,7 @@ export function VitruvianScene3D({
                 <span className="font-mono text-xs font-semibold tracking-wider text-[#E8C97A]">
                   {getDisplayCode(hoveredCurrency, catalogScope)}
                 </span>
-                <span className="text-xs text-[#F3EFE6]/55">{hoveredCurrency.currencyCode}</span>
+                <span className="text-xs text-[#9AA5B4]">{hoveredCurrency.currencyCode}</span>
               </div>
               <span
                 className={`rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums ${getBadgeToneClass(
@@ -783,10 +804,10 @@ export function VitruvianScene3D({
               const tax = getCountryTaxTransparency(hoveredCurrency.countryCode);
               return (
                 <div className="mt-1 flex items-center gap-1">
-                  <span className="rounded bg-[#4F8FF7]/16 px-1.5 py-0.5 font-mono text-[9.5px] text-[#8AB8FF]">
+                  <span className="rounded bg-[#4F8FF7]/16 px-1.5 py-0.5 font-mono text-[10px] text-[#8AB8FF]">
                     {getCrsShortBadge(tax.crs, hoveredCurrency.countryCode)}
                   </span>
-                  <span className="rounded bg-[#D4AF5F]/16 px-1.5 py-0.5 font-mono text-[9.5px] text-[#E8C97A]">
+                  <span className="rounded bg-[#D4AF5F]/16 px-1.5 py-0.5 font-mono text-[10px] text-[#E8C97A]">
                     {getFatcaShortBadge(tax.fatca)}
                   </span>
                 </div>
@@ -797,7 +818,7 @@ export function VitruvianScene3D({
               {Math.round(Math.max(0, refAmount * (1 + hoveredCurrency.pouvoirDeViePct / 100))).toLocaleString('fr-FR')}{' '}
               {refSymbol}
             </p>
-            <p className="mt-0.5 text-[10px] tracking-wide text-[#F3EFE6]/45">
+            <p className="mt-0.5 text-[10px] tracking-wide text-[#9AA5B4]">
               Cliquer pour analyser la sphère
             </p>
           </div>

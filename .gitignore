@@ -3,6 +3,9 @@ node_modules/
 dist/
 dist-ssr/
 release/
+.cloudflare/
+.wrangler/
+.dev.vars*
 
 # Environment & secrets (never commit API keys or tokens)
 .env

@@ -10,7 +10,7 @@ import type {
   MoodDescriptor,
   RankedCurrency,
 } from '../types/ppa';
-import { formatInCountryFr, getDisplayCode } from '../utils/ppaCalculations';
+import { formatInCountryFr, formatTaxPctFr, getDisplayCode } from '../utils/ppaCalculations';
 import {
   getCountryTaxTransparency,
   getCrsShortBadge,
@@ -41,6 +41,8 @@ interface CurrencyDetailDrawerProps {
   budget: number;
   onChangeBudget: (val: number) => void;
   expanded?: boolean;
+  sideBySide?: boolean;
+  dockedToSelection?: boolean;
   onToggleExpand?: () => void;
   onOpenVisasTab?: (countryCode: string) => void;
   onClose: () => void;
@@ -59,6 +61,8 @@ export function CurrencyDetailDrawer({
   budget,
   onChangeBudget,
   expanded = false,
+  sideBySide = false,
+  dockedToSelection = false,
   onToggleExpand,
   onOpenVisasTab,
   onClose,
@@ -126,8 +130,8 @@ export function CurrencyDetailDrawer({
   }, [chartPoints]);
 
   const isPositive = target.pouvoirDeViePct >= 0;
-  const formattedGain = `${isPositive ? '+' : ''}${target.pouvoirDeViePct.toFixed(1).replace('.', ',')}%`;
-  const formattedValuation = `${target.valuationGapPct >= 0 ? '+' : ''}${target.valuationGapPct.toFixed(1).replace('.', ',')}%`;
+  const formattedGain = `${isPositive ? '+' : ''}${target.pouvoirDeViePct.toFixed(1).replace('.', ',')}\u202F%`;
+  const formattedValuation = `${target.valuationGapPct >= 0 ? '+' : ''}${target.valuationGapPct.toFixed(1).replace('.', ',')}\u202F%`;
 
   return (
     <motion.section
@@ -136,7 +140,13 @@ export function CurrencyDetailDrawer({
       exit={{ opacity: 0, y: 10, scale: 0.98 }}
       transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       aria-label={`Détail comparatif ${refRecord.currencyCode} vers ${target.currencyCode}`}
-      className="border-b border-[#D4AF5F]/25 bg-[#11161F] px-4 py-3 lg:border-b-0 lg:border-t"
+      className={`bg-[#11161F] px-4 py-3 ${
+        sideBySide
+          ? 'border-0'
+          : dockedToSelection
+            ? 'border-t-2 border-[#D4AF5F]'
+            : 'border-b border-[#D4AF5F]/25 lg:border-b-0 lg:border-t'
+      }`}
     >
       {/* Header row */}
       <div className="flex items-start justify-between gap-3">
@@ -238,7 +248,7 @@ export function CurrencyDetailDrawer({
           <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#F3EFE6]">
             {target.relativePriceIndex.toFixed(1).replace('.', ',')}
           </div>
-          <div className="text-[10px] text-[#9AA5B4]/80">
+          <div className="text-[10px] text-[#9AA5B4]">
             Base 100 = {getDisplayCode(refRecord, catalogScope)}
           </div>
         </div>
@@ -252,7 +262,7 @@ export function CurrencyDetailDrawer({
           >
             {formattedValuation}
           </div>
-          <div className="text-[10px] text-[#9AA5B4]/80">
+          <div className="text-[10px] text-[#9AA5B4]">
             {target.valuationGapPct >= 0 ? 'Devise décotée' : 'Devise chère'}
           </div>
         </div>
@@ -269,10 +279,10 @@ export function CurrencyDetailDrawer({
             )}
             <span>
               {target.deltaTrendPct >= 0 ? '+' : ''}
-              {target.deltaTrendPct.toFixed(1).replace('.', ',')}%
+              {target.deltaTrendPct.toFixed(1).replace('.', ',')}{'\u202F%'}
             </span>
           </div>
-          <div className="text-[10px] text-[#9AA5B4]/80">vs période préc.</div>
+          <div className="text-[10px] text-[#9AA5B4]">vs période préc.</div>
         </div>
       </div>
 
@@ -282,11 +292,11 @@ export function CurrencyDetailDrawer({
         const fmtP = (v: number | null) =>
           v === null || !Number.isFinite(v)
             ? '—'
-            : `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+            : `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}\u202F%`;
         return (
           <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
                 <Activity className="h-3 w-3 text-[#D4AF5F]" />
                 <span>Régime économique · {target.countryNameFr}</span>
               </span>
@@ -300,7 +310,7 @@ export function CurrencyDetailDrawer({
                 {regime.labelFr}
               </span>
             </div>
-            <p className="mt-1 font-mono text-[10.5px] text-[#9AA5B4]">
+            <p className="mt-1 font-mono text-[11px] text-[#9AA5B4]">
               IPC {fmtP(targetMacro.inflationYoYPct)} ({targetMacro.inflationSource} {targetMacro.inflationPeriod}) · PIB {fmtP(targetMacro.gdpGrowthPct)} ({targetMacro.gdpSource} {targetMacro.gdpPeriod})
               {targetMacro.quarterlyGdp && targetMacro.quarterlyGdp.length > 0 && (() => {
                 const lastQ = targetMacro.quarterlyGdp[targetMacro.quarterlyGdp.length - 1];
@@ -322,7 +332,7 @@ export function CurrencyDetailDrawer({
           return (
             <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+                <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
                   <Landmark className="h-3 w-3 text-[#D4AF5F]" />
                   <span>Réserves DTS (FMI) &amp; Dette</span>
                   <button
@@ -343,11 +353,11 @@ export function CurrencyDetailDrawer({
                       className="h-1.5 w-1.5 rounded-full"
                       style={{ backgroundColor: sdrStatus.dotHex }}
                     />
-                    {targetMacro.sdrRatioPct.toFixed(1).replace('.', ',')}% · {sdrStatus.labelFr}
+                    {targetMacro.sdrRatioPct.toFixed(1).replace('.', ',')}{'\u202F%'} · {sdrStatus.labelFr}
                   </span>
                 )}
               </div>
-              <p className="mt-1 font-mono text-[10.5px] text-[#9AA5B4]">
+              <p className="mt-1 font-mono text-[11px] text-[#9AA5B4]">
                 {targetMacro.sdrHoldingsBn !== undefined && targetMacro.sdrHoldingsBn !== null && (
                   <>
                     DTS {formatSdrAmount(targetMacro.sdrHoldingsBn)} / Alloc.{' '}
@@ -362,7 +372,7 @@ export function CurrencyDetailDrawer({
                 {targetMacro.publicDebtPctGdp !== undefined &&
                   targetMacro.publicDebtPctGdp !== null && (
                     <>
-                      Dette {targetMacro.publicDebtPctGdp.toFixed(1).replace('.', ',')}% PIB (FMI{' '}
+                      Dette {targetMacro.publicDebtPctGdp.toFixed(1).replace('.', ',')}{'\u202F%'} PIB (FMI{' '}
                       {targetMacro.publicDebtPeriod || '2026'})
                     </>
                   )}
@@ -388,7 +398,7 @@ export function CurrencyDetailDrawer({
         return (
           <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
                 <Scale className="h-3 w-3 text-[#14B8A6]" />
                 <span>Fiscalité Expat · {target.countryNameFr}</span>
               </span>
@@ -409,10 +419,10 @@ export function CurrencyDetailDrawer({
                 Étranger : {taxInfo.foreignIncomeLabelFr}
               </span>
               <span>
-                IR {taxInfo.pitTopPct}% · IS {taxInfo.citPct}% · TVA {taxInfo.vatPct}%
+                IR {formatTaxPctFr(taxInfo.pitTopPct)} · IS {formatTaxPctFr(taxInfo.citPct)} · TVA {formatTaxPctFr(taxInfo.vatPct)}
               </span>
             </div>
-            <p className="mt-1 text-[10.5px] leading-snug text-[#9AA5B4]">
+            <p className="mt-1 text-[11px] leading-snug text-[#9AA5B4]">
               {taxInfo.expatNoteFr}
             </p>
           </div>
@@ -428,7 +438,7 @@ export function CurrencyDetailDrawer({
         return (
           <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
                 <Plane className="h-3 w-3 text-[#D4AF5F]" />
                 <span>Visas &amp; Résidence · {target.countryNameFr}</span>
               </span>
@@ -448,7 +458,7 @@ export function CurrencyDetailDrawer({
                 return (
                   <span
                     key={cat}
-                    className={`rounded border px-1.5 py-px font-mono text-[9.5px] font-semibold ${cm.pillClass}`}
+                    className={`rounded border px-1.5 py-px font-mono text-[10px] font-semibold ${cm.pillClass}`}
                   >
                     {cm.shortLabelFr}
                   </span>
@@ -458,14 +468,14 @@ export function CurrencyDetailDrawer({
                 <button
                   type="button"
                   onClick={() => onOpenVisasTab(target.countryCode)}
-                  className="ml-auto inline-flex cursor-pointer items-center gap-0.5 rounded border border-[#D4AF5F]/40 bg-[#D4AF5F]/12 px-1.5 py-px font-mono text-[9.5px] font-semibold text-[#D4AF5F] hover:bg-[#D4AF5F]/22"
+                  className="ml-auto inline-flex cursor-pointer items-center gap-0.5 rounded border border-[#D4AF5F]/40 bg-[#D4AF5F]/12 px-1.5 py-px font-mono text-[10px] font-semibold text-[#D4AF5F] hover:bg-[#D4AF5F]/22"
                 >
                   <span>Détails ({visaProfile.programs.length})</span>
                   <ArrowRight className="h-2.5 w-2.5" />
                 </button>
               )}
             </div>
-            <p className="mt-1 text-[10.5px] leading-snug text-[#9AA5B4]">
+            <p className="mt-1 text-[11px] leading-snug text-[#9AA5B4]">
               {visaProfile.summaryFr}
             </p>
           </div>
@@ -479,7 +489,7 @@ export function CurrencyDetailDrawer({
         return (
           <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
                 <Coins className="h-3 w-3 text-[#4F8FF7]" />
                 <span>MNBC (Monnaie numérique)</span>
               </span>
@@ -493,12 +503,12 @@ export function CurrencyDetailDrawer({
                   />
                   {cbdcMeta.shortLabelFr}
                 </span>
-                <span className="rounded border border-white/10 bg-[#11161F] px-1.5 py-0.5 font-mono text-[9.5px] text-[#9AA5B4]">
+                <span className="rounded border border-white/10 bg-[#11161F] px-1.5 py-0.5 font-mono text-[10px] text-[#9AA5B4]">
                   {cbdc.targetBadge}
                 </span>
               </div>
             </div>
-            <p className="mt-1 text-[10.5px] leading-snug text-[#9AA5B4]">
+            <p className="mt-1 text-[11px] leading-snug text-[#9AA5B4]">
               <strong className="font-medium text-[#F3EFE6]/90">{cbdc.projectNameFr}</strong> ·{' '}
               {cbdc.timelineFr}.
             </p>
@@ -522,7 +532,7 @@ export function CurrencyDetailDrawer({
         return (
           <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
                 <Shield className="h-3 w-3 text-[#4F8FF7]" />
                 <span>Échange bancaire · {target.countryNameFr}</span>
               </span>
@@ -539,7 +549,7 @@ export function CurrencyDetailDrawer({
                 </span>
               </div>
             </div>
-            <p className="mt-1 text-[10.5px] leading-snug text-[#9AA5B4]">
+            <p className="mt-1 text-[11px] leading-snug text-[#9AA5B4]">
               {tax.crsNoteFr} · {tax.fatcaNoteFr}.
             </p>
           </div>

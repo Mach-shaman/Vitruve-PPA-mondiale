@@ -2,8 +2,8 @@
 
 @theme {
   --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-obsidian: #0A0D12;
   --color-surface: #11161F;
@@ -33,11 +33,28 @@ body,
   color: #F3EFE6;
   font-family: var(--font-sans);
   overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Precision tabular figures for all financial telemetry */
-.tabular-nums {
+/* Precision tabular figures for all financial telemetry & monospace values */
+.tabular-nums,
+.font-mono {
   font-variant-numeric: tabular-nums;
+}
+
+/* Balanced headings & clean French line wrapping */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 /* Custom sleek dark scrollbar */
@@ -344,4 +361,37 @@ html[data-theme="light"] input[type="range"].vitruve-slider::-webkit-slider-thum
   background: #141E2C;
   border-color: #966D19;
   box-shadow: 0 2px 6px rgba(20, 30, 44, 0.25);
+}
+
+/* Unmistakable opaque selection highlight for pinned/active rows in Dark & Light modes */
+.vitruve-row-selected {
+  background: linear-gradient(135deg, #262014 0%, #191F2B 100%) !important;
+  border-color: #D4AF5F !important;
+  box-shadow:
+    0 0 0 1.5px rgba(212, 175, 95, 0.55),
+    0 8px 20px rgba(0, 0, 0, 0.48) !important;
+}
+
+html[data-theme="light"] .vitruve-row-selected {
+  background: linear-gradient(135deg, #FFF3CC 0%, #FBE9B3 100%) !important;
+  border-color: #B47E12 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(180, 126, 18, 0.45),
+    0 6px 16px rgba(150, 109, 25, 0.22) !important;
+}
+
+.vitruve-row-selected-btc {
+  background: linear-gradient(135deg, #2A1D12 0%, #191F2B 100%) !important;
+  border-color: #F7931A !important;
+  box-shadow:
+    0 0 0 1.5px rgba(247, 147, 26, 0.55),
+    0 8px 20px rgba(0, 0, 0, 0.48) !important;
+}
+
+html[data-theme="light"] .vitruve-row-selected-btc {
+  background: linear-gradient(135deg, #FFEDD5 0%, #FED7AA 100%) !important;
+  border-color: #C2610C !important;
+  box-shadow:
+    0 0 0 1.5px rgba(194, 97, 12, 0.45),
+    0 6px 16px rgba(194, 97, 12, 0.2) !important;
 }

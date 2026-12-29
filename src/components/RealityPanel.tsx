@@ -230,7 +230,7 @@ export function RealityPanel({
           <div>
             <div className="flex items-center gap-1.5">
               <Eye className="h-4 w-4 text-[#D4AF5F]" />
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold leading-tight text-[#F3EFE6]">
+              <h2 className="font-display text-xl font-semibold leading-tight text-[#F3EFE6]">
                 Réalité · Vraie valeur
               </h2>
               <button
@@ -242,7 +242,7 @@ export function RealityPanel({
                 className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   ipcHelpOpen
                     ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
-                    : 'text-[#9AA5B4]/80 hover:bg-white/10 hover:text-[#F3EFE6]'
+                    : 'text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6]'
                 }`}
               >
                 <HelpCircle className="h-3.5 w-3.5" />
@@ -260,7 +260,7 @@ export function RealityPanel({
             </p>
           </div>
           <div className="flex flex-col items-end gap-1">
-            <span className="rounded-md border border-[#D4AF5F]/35 bg-[#D4AF5F]/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D4AF5F]">
+            <span className="rounded-md border border-[#D4AF5F]/35 bg-[#D4AF5F]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#D4AF5F]">
               {snapshot.period}→{snapshot.latestYear}
             </span>
             <span
@@ -270,7 +270,7 @@ export function RealityPanel({
                   : 'Taux de change historiques 1999→2026 intégrés (Banque Mondiale / BCE) + cours live.'
               }
               data-tooltip-tone="green"
-              className="cursor-help font-mono text-[9px] text-[#2EC486]/90"
+              className="cursor-help font-mono text-[10px] text-[#2EC486]/90"
             >
               {snapshot.hasExactFxHistory ? 'FX histo exact' : 'FX relais'}
             </span>
@@ -373,7 +373,7 @@ export function RealityPanel({
 
         {/* Currency Pair Picker Row with Fast Search Dropdown */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-[#0A0D12]/60 px-2.5 py-1.5">
-          <span className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]">
+          <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
             <ArrowLeftRight className="h-3 w-3 text-[#4F8FF7]" />
             <span>Paire {refRecord.currencyCode} ↔</span>
           </span>
@@ -428,7 +428,7 @@ export function RealityPanel({
                       }}
                       placeholder="Rechercher pays ou devise…"
                       aria-label="Rechercher un pays ou une devise pour la paire"
-                      className="w-full bg-transparent text-[11.5px] text-[#F3EFE6] placeholder-[#9AA5B4]/70 outline-none"
+                      className="w-full bg-transparent text-xs text-[#F3EFE6] placeholder-[#9AA5B4]/70 outline-none"
                     />
                     {pairQuery && (
                       <button
@@ -651,7 +651,7 @@ export function RealityPanel({
 
           {/* Pair FX & Local Country Inflation Detail Strip (visible in Pair mode) */}
           {isPair && effectivePair && (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#4F8FF7]/25 bg-[#0A0D12]/65 px-2.5 py-1.5 text-[10.5px] text-[#9AA5B4]">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#4F8FF7]/25 bg-[#0A0D12]/65 px-2.5 py-1.5 text-[11px] text-[#9AA5B4]">
               <span className="font-mono">
                 1 {refRecord.currencyCode} : {formatCrossRate(snapshot.pairCrossRateStart)} →{' '}
                 <strong className="text-[#F3EFE6]">{formatCrossRate(snapshot.pairCrossRateNow)}</strong>{' '}
@@ -688,7 +688,7 @@ export function RealityPanel({
                   type="button"
                   onClick={() => setIpcHelpOpen((prev) => !prev)}
                   aria-label="Définition de l'IPC officiel"
-                  className="cursor-pointer text-[#9AA5B4]/75 hover:text-[#D4AF5F]"
+                  className="cursor-pointer text-[#9AA5B4] hover:text-[#D4AF5F]"
                 >
                   <HelpCircle className="h-2.5 w-2.5" />
                 </button>
@@ -698,7 +698,7 @@ export function RealityPanel({
                   {formatMoney(officialTrueValue, refRecord.symbol)}
                 </span>
                 <span
-                  className={`font-mono text-[10.5px] font-semibold tabular-nums ${
+                  className={`font-mono text-[11px] font-semibold tabular-nums ${
                     officialChangePct >= 0 ? 'text-[#2EC486]' : 'text-[#F27972]'
                   }`}
                 >
@@ -713,7 +713,7 @@ export function RealityPanel({
                   {formatMoney(primaryTrueValue, refRecord.symbol)}
                 </span>
                 <span
-                  className={`font-mono text-[10.5px] font-semibold tabular-nums ${
+                  className={`font-mono text-[11px] font-semibold tabular-nums ${
                     primaryChangePct >= 0 ? 'text-[#2EC486]' : 'text-[#F27972]'
                   }`}
                 >
@@ -797,9 +797,9 @@ export function RealityPanel({
         {/* Triple SVG Curve: Fiat vs Pair Currency vs Gold True Value (Base 100) */}
         {chart && (
           <div className="rounded-xl border border-white/10 bg-[#0A0D12]/70 p-2.5">
-            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#9AA5B4]">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#9AA5B4]">
               <span className="truncate">Pouvoir d&apos;achat réel (base 100 en {snapshot.period})</span>
-              <div className="flex shrink-0 items-center gap-2 font-mono text-[9.5px]">
+              <div className="flex shrink-0 items-center gap-2 font-mono text-[10px]">
                 <span className="flex items-center gap-1 text-[#D4AF5F]">
                   <span className="h-1.5 w-2 rounded-full bg-[#D4AF5F]" />
                   Or
@@ -917,7 +917,7 @@ export function RealityPanel({
                   : `en ${refRecord.currencyCode}`}
               )
             </span>
-            <span className="font-mono text-[9.5px] text-[#9AA5B4]">
+            <span className="font-mono text-[10px] text-[#9AA5B4]">
               40% IPC · 25% Alim · 20% Énerg · 15% Mét
             </span>
           </div>
@@ -936,7 +936,7 @@ export function RealityPanel({
                         {b.labelFr}
                       </span>
                       {b.weightLabel && (
-                        <span className="rounded bg-white/[0.06] px-1 font-mono text-[9px] text-[#9AA5B4]">
+                        <span className="rounded bg-white/[0.06] px-1 font-mono text-[10px] text-[#9AA5B4]">
                           {b.weightLabel}
                         </span>
                       )}

@@ -77,7 +77,7 @@ const SORT_CYCLE: VisaSort[] = ['programs_desc', 'ppa_desc', 'threshold_asc', 'a
 
 function formatSignedPct(val: number): string {
   const sign = val > 0 ? '+' : '';
-  return `${sign}${val.toFixed(1).replace('.', ',')}%`;
+  return `${sign}${val.toFixed(1).replace('.', ',')}\u202F%`;
 }
 
 function isSafeHttpsUrl(url?: string): url is string {
@@ -273,7 +273,7 @@ export function VisasPanel({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Plane className="h-4 w-4 text-[#D4AF5F]" />
-            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-[#F3EFE6]">
+            <h2 className="font-display text-xl font-semibold text-[#F3EFE6]">
               Visas &amp; Résidence
             </h2>
             <button
@@ -295,7 +295,7 @@ export function VisasPanel({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-white/10 bg-[#0A0D12]/70 px-2.5 py-1.5">
           <label
             htmlFor="vitruve-passport-select"
-            className="flex items-center gap-1 text-[10.5px] font-medium text-[#9AA5B4]"
+            className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]"
           >
             <Globe className="h-3 w-3 text-[#D4AF5F]" />
             <span>Passeport :</span>
@@ -416,7 +416,7 @@ export function VisasPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(chip.id)}
-                className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+                className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
                   active
                     ? 'border-[#D4AF5F]/55 bg-[#D4AF5F]/18 text-[#D4AF5F]'
                     : 'border-white/10 bg-[#0A0D12]/60 text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -435,7 +435,7 @@ export function VisasPanel({
             aria-pressed={foreignTaxFreeOnly}
             onClick={() => setForeignTaxFreeOnly((prev) => !prev)}
             data-tooltip="Ne garder que les pays où les revenus étrangers sont exonérés (0 % IR ou territorial)"
-            className={`pressable inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+            className={`pressable inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
               foreignTaxFreeOnly
                 ? 'border-[#2EC486]/55 bg-[#2EC486]/15 text-[#2EC486]'
                 : 'border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -449,7 +449,7 @@ export function VisasPanel({
             type="button"
             onClick={cycleSort}
             data-tooltip="Changer l’ordre de tri (Programmes, Gain PPA, Seuil de revenu, A → Z)"
-            className="pressable inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[#0A0D12]/65 px-2 py-1 text-[10.5px] font-medium text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
+            className="pressable inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[#0A0D12]/65 px-2 py-1 text-[11px] font-medium text-[#9AA5B4] hover:border-[#D4AF5F]/40 hover:text-[#F3EFE6]"
           >
             <ArrowDownUp className="h-3 w-3 text-[#D4AF5F]" />
             <span>{SORT_LABELS[sort]}</span>
@@ -567,14 +567,14 @@ export function VisasPanel({
                         return (
                           <span
                             key={cat}
-                            className={`rounded border px-1.5 py-px font-mono text-[9.5px] font-semibold ${cm.pillClass}`}
+                            className={`rounded border px-1.5 py-px font-mono text-[10px] font-semibold ${cm.pillClass}`}
                           >
                             {cm.shortLabelFr}
                           </span>
                         );
                       })}
                       {!curated && (
-                        <span className="rounded border border-white/10 bg-[#11161F]/70 px-1.5 py-px font-mono text-[9.5px] text-[#9AA5B4]">
+                        <span className="rounded border border-white/10 bg-[#11161F]/70 px-1.5 py-px font-mono text-[10px] text-[#9AA5B4]">
                           Régime standard
                         </span>
                       )}
@@ -616,7 +616,7 @@ export function VisasPanel({
                   {isExpanded && (
                     <div className="space-y-2 border-t border-white/10 bg-[#11161F]/65 px-3 py-2.5">
                       {/* Short-stay & PR overview */}
-                      <div className="rounded-lg border border-white/10 bg-[#0A0D12]/70 px-2.5 py-2 text-[10.5px] text-[#9AA5B4]">
+                      <div className="rounded-lg border border-white/10 bg-[#0A0D12]/70 px-2.5 py-2 text-[11px] text-[#9AA5B4]">
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <span>
                             Passeport{' '}
@@ -645,7 +645,7 @@ export function VisasPanel({
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span
-                                      className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono text-[9.5px] font-semibold ${catMeta.pillClass}`}
+                                      className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono text-[10px] font-semibold ${catMeta.pillClass}`}
                                     >
                                       <span
                                         className="h-1.5 w-1.5 rounded-full"
@@ -654,7 +654,7 @@ export function VisasPanel({
                                       {catMeta.shortLabelFr}
                                     </span>
                                     {prog.officialCode && (
-                                      <span className="rounded border border-white/10 bg-[#11161F] px-1.5 py-px font-mono text-[9.5px] font-semibold text-[#D4AF5F]">
+                                      <span className="rounded border border-white/10 bg-[#11161F] px-1.5 py-px font-mono text-[10px] font-semibold text-[#D4AF5F]">
                                         {prog.officialCode}
                                       </span>
                                     )}
@@ -665,7 +665,7 @@ export function VisasPanel({
                                 </div>
                               </div>
 
-                              <div className="mt-2 space-y-1 text-[10.5px] text-[#9AA5B4]">
+                              <div className="mt-2 space-y-1 text-[11px] text-[#9AA5B4]">
                                 <div className="flex items-start gap-1.5">
                                   <Clock className="mt-0.5 h-3 w-3 shrink-0 text-[#D4AF5F]" />
                                   <span>
@@ -689,7 +689,7 @@ export function VisasPanel({
                                 </div>
                               </div>
 
-                              <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[10.5px] leading-snug text-[#9AA5B4]">
+                              <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[11px] leading-snug text-[#9AA5B4]">
                                 <strong className="text-[#F3EFE6]/85">RP :</strong>{' '}
                                 {prog.prPathFr}. {prog.noteFr}
                               </p>
@@ -705,7 +705,7 @@ export function VisasPanel({
                             href={profile.officialPortalUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF5F]/35 bg-[#D4AF5F]/10 px-2.5 py-1 text-[10.5px] font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/20"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF5F]/35 bg-[#D4AF5F]/10 px-2.5 py-1 text-[11px] font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/20"
                           >
                             <span>Portail officiel d’immigration</span>
                             <ExternalLink className="h-3 w-3" />

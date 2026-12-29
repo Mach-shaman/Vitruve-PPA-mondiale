@@ -111,7 +111,7 @@ export function TaxPanel({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Scale className="h-4 w-4 text-[#D4AF5F]" />
-            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-[#F3EFE6]">
+            <h2 className="font-display text-xl font-semibold text-[#F3EFE6]">
               Fiscalité mondiale &amp; Expat
             </h2>
             <button
@@ -134,7 +134,7 @@ export function TaxPanel({
             Impôt local (IR, IS, TVA) &amp; <strong className="text-[#F3EFE6]">revenus internationaux</strong>.
           </p>
           {(liveTaxDataset?.taxFoundationLive || liveTaxDataset?.oecdPitLive) && (
-            <span className="inline-flex items-center gap-1 rounded border border-[#2EC486]/35 bg-[#2EC486]/10 px-1.5 py-px font-mono text-[9.5px] font-medium text-[#2EC486]">
+            <span className="inline-flex items-center gap-1 rounded border border-[#2EC486]/35 bg-[#2EC486]/10 px-1.5 py-px font-mono text-[10px] font-medium text-[#2EC486]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#2EC486]" />
               {liveTaxDataset.oecdPitLive && liveTaxDataset.taxFoundationLive
                 ? `OCDE + TF Live · ${liveTaxDataset.taxFoundationYear}`
@@ -220,7 +220,7 @@ export function TaxPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(chip.id)}
-                className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+                className={`pressable cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
                   active
                     ? 'border-[#D4AF5F]/55 bg-[#D4AF5F]/18 text-[#D4AF5F]'
                     : 'border-white/10 bg-[#0A0D12]/60 text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -311,7 +311,7 @@ export function TaxPanel({
                 {/* Row 2: Direct answers to the 2 expat questions */}
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   <div className="rounded-lg border border-white/10 bg-[#11161F]/70 px-2 py-1.5">
-                    <div className="flex items-center gap-1 text-[9.5px] text-[#9AA5B4]">
+                    <div className="flex items-center gap-1 text-[10px] text-[#9AA5B4]">
                       <Landmark className="h-2.5 w-2.5 text-[#D4AF5F]" />
                       <span>Impôt local (IR max)</span>
                     </div>
@@ -320,7 +320,7 @@ export function TaxPanel({
                     </div>
                   </div>
                   <div className="rounded-lg border border-white/10 bg-[#11161F]/70 px-2 py-1.5">
-                    <div className="flex items-center gap-1 text-[9.5px] text-[#9AA5B4]">
+                    <div className="flex items-center gap-1 text-[10px] text-[#9AA5B4]">
                       <Globe className="h-2.5 w-2.5 text-[#D4AF5F]" />
                       <span>Revenus internationaux</span>
                     </div>

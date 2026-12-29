@@ -1,11 +1,21 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.8.0",
-  "releasedAt": "2026-12-28",
+  "version": "1.8.1",
+  "releasedAt": "2026-12-29",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.8.1",
+      "date": "2026-12-29",
+      "highlights": [
+        "Panneau latéral redimensionnable par glisser-déposer (poignée dorée + double-clic réinitialisation) avec réduction fluide du globe 3D en temps réel et passage automatique en 2 colonnes côte à côte dès 760 px",
+        "Ergonomie de la fiche pays : surbrillance dorée opaque (Jour & Nuit), badge Actif, collage direct (0 px d'écart) de la fenêtre de détail sous la carte sélectionnée, flèches ‹/› et bouton Liste",
+        "Typographie & mode hors-ligne : polices auto-hébergées locales (@fontsource Cormorant Garamond, Plus Jakarta Sans Variable et JetBrains Mono Variable avec vrai gras 700), plancher lisible >= 10 px, virgules décimales et espaces fines insécables françaises",
+        "Corrections responsive desktop/tablette/mobile (PPA, ₿ BTC, Matières, canvas 3D 100 % largeur) et protocole QA automatique intégré"
+      ]
+    },
     {
       "version": "1.8.0",
       "date": "2026-12-28",

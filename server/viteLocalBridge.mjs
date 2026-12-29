@@ -408,7 +408,7 @@ export function createVitruveLocalMiddleware(options = {}) {
       fs.renameSync(partPath, destPath);
 
       if (process.platform === 'linux' && destPath.toLowerCase().endsWith('.appimage')) {
-        fs.chmodSync(destPath, 0o755);
+        fs.chmodSync(destPath, 0o700);
       }
 
       activeDownload = {

@@ -146,11 +146,15 @@ function evalJsLiteral(code) {
   return parseStaticLiteral(code);
 }
 
+function readDataFile(filename) {
+  return fs.readFileSync(path.join(DATA_DIR, filename), 'utf8').replaceAll('\r\n', '\n');
+}
+
 function loadStaticSnapshots() {
-  const oecdTs = fs.readFileSync(path.join(DATA_DIR, 'oecdFallback.ts'), 'utf8');
-  const macroTs = fs.readFileSync(path.join(DATA_DIR, 'macroRegimeSnapshot.ts'), 'utf8');
-  const taxTs = fs.readFileSync(path.join(DATA_DIR, 'taxTransparency.ts'), 'utf8');
-  const commTs = fs.readFileSync(path.join(DATA_DIR, 'commoditiesSnapshot.ts'), 'utf8');
+  const oecdTs = readDataFile('oecdFallback.ts');
+  const macroTs = readDataFile('macroRegimeSnapshot.ts');
+  const taxTs = readDataFile('taxTransparency.ts');
+  const commTs = readDataFile('commoditiesSnapshot.ts');
 
   const catalogRaw = extractBetween(
     oecdTs,
@@ -192,7 +196,7 @@ function loadStaticSnapshots() {
   const goldMatch = commTs.match(/SNAPSHOT_GOLD_SPOT_USD\s*=\s*([0-9.]+)/);
   const goldSpotUsd = goldMatch ? Number(goldMatch[1]) : 4500;
 
-  const cbdcTs = fs.readFileSync(path.join(DATA_DIR, 'cbdcData.ts'), 'utf8');
+  const cbdcTs = readDataFile('cbdcData.ts');
   const ezRaw = extractBetween(cbdcTs, 'const EUROZONE_DIGITAL_EURO: CountryCbdcInfo = ', '};');
   const eurozoneCbdc = evalJsLiteral(`${ezRaw}}`);
   const ezIsoRaw = extractBetween(cbdcTs, 'const EUROZONE_ISO3 = ', '];');
@@ -208,7 +212,7 @@ function loadStaticSnapshots() {
     ...directCbdc,
   };
 
-  const globalTaxTs = fs.readFileSync(path.join(DATA_DIR, 'globalTaxData.ts'), 'utf8');
+  const globalTaxTs = readDataFile('globalTaxData.ts');
   const globalTaxRaw = extractBetween(
     globalTaxTs,
     'export const GLOBAL_TAX_BY_COUNTRY: Record<string, CountryTaxInfo> = ',
@@ -216,7 +220,7 @@ function loadStaticSnapshots() {
   );
   const globalTaxByCountry = evalJsLiteral(`${globalTaxRaw}\n}`);
 
-  const passportTs = fs.readFileSync(path.join(DATA_DIR, 'passportMatrix.ts'), 'utf8');
+  const passportTs = readDataFile('passportMatrix.ts');
   const passportDestsRaw = extractBetween(
     passportTs,
     'export const PASSPORT_MATRIX_DESTINATIONS: readonly string[] = ',
@@ -237,7 +241,7 @@ function loadStaticSnapshots() {
   );
   const territoryParent = evalJsLiteral(`${territoryParentRaw}\n}`);
 
-  const visaTs = fs.readFileSync(path.join(DATA_DIR, 'visaData.ts'), 'utf8');
+  const visaTs = readDataFile('visaData.ts');
   const curatedVisaRawText = extractBetween(
     visaTs,
     'export const CURATED_VISA_RAW: Record<string, RawVisaEntry> = ',
@@ -245,7 +249,7 @@ function loadStaticSnapshots() {
   );
   const curatedVisasByCountry = evalJsLiteral(`${curatedVisaRawText}\n}`);
 
-  const bankingTs = fs.readFileSync(path.join(DATA_DIR, 'bankingNetworks.ts'), 'utf8');
+  const bankingTs = readDataFile('bankingNetworks.ts');
   const bankingRawText = extractBetween(
     bankingTs,
     '  regionalRails: Record<string, string>;\n} = ',

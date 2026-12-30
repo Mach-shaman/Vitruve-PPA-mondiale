@@ -245,6 +245,25 @@ function loadStaticSnapshots() {
   );
   const curatedVisasByCountry = evalJsLiteral(`${curatedVisaRawText}\n}`);
 
+  const bankingTs = fs.readFileSync(path.join(DATA_DIR, 'bankingNetworks.ts'), 'utf8');
+  const bankingRawText = extractBetween(
+    bankingTs,
+    '  regionalRails: Record<string, string>;\n} = ',
+    '\n};',
+  );
+  const bankingRaw = evalJsLiteral(`${bankingRawText}\n}`);
+  const banking = {
+    swiftDisconnected: new Set(bankingRaw.swiftDisconnected ?? []),
+    swiftRestricted: new Set(bankingRaw.swiftRestricted ?? []),
+    bricsMembers: new Set(bankingRaw.bricsMembers ?? []),
+    bricsPartners: new Set(bankingRaw.bricsPartners ?? []),
+    cipsDirect: new Set(bankingRaw.cipsDirect ?? []),
+    spfsConnected: new Set(bankingRaw.spfsConnected ?? []),
+    sepaMembers: new Set(bankingRaw.sepaMembers ?? []),
+    mbridgeMembers: new Set(bankingRaw.mbridgeMembers ?? []),
+    regionalRails: bankingRaw.regionalRails ?? {},
+  };
+
   return {
     catalog,
     seedByCountry,
@@ -253,6 +272,7 @@ function loadStaticSnapshots() {
     globalTaxByCountry,
     passport: { passportDestIndex, passportRows, territoryParent },
     curatedVisasByCountry,
+    banking,
     tax: { crsActive, crsCommitted, fatcaOrigin, fatcaIga1, fatcaIga2 },
     goldSpotUsd,
   };
@@ -285,6 +305,26 @@ export function getShortStayInfo(passportIso3, destIso3) {
   if (ch === 'E') return { access: 'e_visa', days: null, labelFr: 'e-Visa en ligne' };
   if (ch === 'X') return { access: 'no_admission', days: null, labelFr: 'Entrée restreinte' };
   return { access: 'visa_required', days: null, labelFr: 'Visa ambassade requis' };
+}
+
+export function getBankingNetworksInfo(countryCode) {
+  const cc = String(countryCode || 'FRA').toUpperCase();
+  const b = SNAPSHOTS.banking;
+  let swift = 'active';
+  if (b.swiftDisconnected.has(cc)) swift = 'disconnected';
+  else if (b.swiftRestricted.has(cc)) swift = 'restricted';
+
+  let brics = 'none';
+  if (b.bricsMembers.has(cc)) brics = 'member';
+  else if (b.bricsPartners.has(cc)) brics = 'partner';
+
+  const cips = b.cipsDirect.has(cc) ? 'direct' : swift !== 'disconnected' ? 'indirect' : 'none';
+  const spfs = b.spfsConnected.has(cc);
+  const sepa = b.sepaMembers.has(cc);
+  const mbridge = b.mbridgeMembers.has(cc);
+  const regionalRail = b.regionalRails[cc] ?? null;
+
+  return { swift, brics, cips, spfs, sepa, mbridge, regionalRail };
 }
 
 export function getCountryVisaInfo(countryCode, passportCode = 'FRA') {
@@ -697,6 +737,7 @@ export async function getCountryProfile(targetQuery, refQuery = 'EUR', amount = 
         }
       : null,
     taxTransparency: target.tax,
+    bankingNetworks: getBankingNetworksInfo(target.countryCode),
     expatTaxation: getGlobalTaxInfo(target.countryCode),
     cbdc: getCbdcInfo(target.countryCode),
     visas: getCountryVisaInfo(target.countryCode, ref.countryCode),

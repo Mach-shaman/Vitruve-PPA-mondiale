@@ -75,6 +75,10 @@ import {
   matchesTaxTransparencyFilter,
   type TaxTransparencyFilter,
 } from './data/taxTransparency';
+import {
+  matchesBankingNetworkFilter,
+  type BankingNetworkFilter,
+} from './data/bankingNetworks';
 import { soundEngine } from './utils/soundEngine';
 import { TopCommandBar, LiveSyncBanner } from './components/TopCommandBar';
 import { RankingPanel } from './components/RankingPanel';
@@ -264,6 +268,7 @@ export default function App() {
   const [panelView, setPanelView] = useState<PanelView>('ppa');
   const [filter, setFilter] = useState<RankingFilter>('all');
   const [taxFilter, setTaxFilter] = useState<TaxTransparencyFilter>('all');
+  const [networkFilter, setNetworkFilter] = useState<BankingNetworkFilter>('all');
   const [sort, setSort] = useState<RankingSort>('power_desc');
   const [search, setSearch] = useState<string>('');
   const [btcSort, setBtcSort] = useState<BtcSort>('btc_ppa_desc');
@@ -547,10 +552,12 @@ export default function App() {
 
   const filteredRanked = useMemo(
     () =>
-      filterAndSortRankings(allRanked, filter, sort, search).filter((item) =>
-        matchesTaxTransparencyFilter(item.countryCode, taxFilter)
+      filterAndSortRankings(allRanked, filter, sort, search).filter(
+        (item) =>
+          matchesTaxTransparencyFilter(item.countryCode, taxFilter) &&
+          matchesBankingNetworkFilter(item.countryCode, networkFilter)
       ),
-    [allRanked, filter, taxFilter, sort, search]
+    [allRanked, filter, taxFilter, networkFilter, sort, search]
   );
 
   const globalSummary = useMemo(
@@ -2034,6 +2041,11 @@ export default function App() {
                     onChangeTaxFilter={(tf) => {
                       soundEngine.playUiTick();
                       setTaxFilter(tf);
+                    }}
+                    networkFilter={networkFilter}
+                    onChangeNetworkFilter={(nf) => {
+                      soundEngine.playUiTick();
+                      setNetworkFilter(nf);
                     }}
                     sort={sort}
                     onChangeSort={(s) => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ExternalLink, Flame, HelpCircle, Layers, Pickaxe, Wheat, X } from 'lucide-react';
+import { Cpu, ExternalLink, Flame, HelpCircle, Layers, Pickaxe, Wheat, X } from 'lucide-react';
 import type {
   CommoditiesDataset,
   CommodityCategory,
@@ -23,7 +23,7 @@ interface CommoditiesPanelProps {
   isWideSidebar?: boolean;
 }
 
-type CategoryFilter = 'all' | 'energie' | 'alimentation' | 'metaux';
+type CategoryFilter = 'all' | 'energie' | 'alimentation' | 'metaux' | 'tech';
 
 const PERIOD_OPTIONS: Array<{ id: CommodityPeriodPreset; label: string }> = [
   { id: 1999, label: 'Depuis 1999' },
@@ -37,6 +37,7 @@ const CATEGORY_OPTIONS: Array<{ id: CategoryFilter; label: string }> = [
   { id: 'energie', label: 'Énergie' },
   { id: 'alimentation', label: 'Alimentation' },
   { id: 'metaux', label: 'Métaux' },
+  { id: 'tech', label: 'Tech' },
 ];
 
 function formatUnitPrice(val: number, symbol: string): string {
@@ -57,6 +58,7 @@ function getCategoryAccent(cat: CommodityCategory): string {
   if (cat === 'energie') return '#F59E0B';
   if (cat === 'alimentation') return '#2EC486';
   if (cat === 'metaux') return '#D4AF5F';
+  if (cat === 'tech') return '#38BDF8';
   return '#4F8FF7';
 }
 
@@ -64,7 +66,15 @@ function getCategoryLabel(cat: CommodityCategory): string {
   if (cat === 'energie') return 'Énergie';
   if (cat === 'alimentation') return 'Alimentation';
   if (cat === 'metaux') return 'Métaux';
+  if (cat === 'tech') return 'Composants PC';
   return 'Indice';
+}
+
+function pluralizeUnitFr(unit: string, qty: number): string {
+  if (qty < 2) return unit;
+  if (unit === 'kit 32 Go') return 'kits 32 Go';
+  if (unit === 'CPU' || unit === 'kg' || unit === 'MMBtu' || unit.endsWith('s')) return unit;
+  return `${unit}s`;
 }
 
 export function CommoditiesPanel({
@@ -82,9 +92,9 @@ export function CommoditiesPanel({
 
   const fx = refRecord.liveFxPerUsd > 0 ? refRecord.liveFxPerUsd : 1;
 
-  // 3 headline family indices (Energy, Food, Metals)
+  // 4 headline family indices (Energy, Food, Metals, Tech Hardware)
   const familySummaries = useMemo(() => {
-    const ids = ['PNRG', 'PFOOD', 'PMETA'] as const;
+    const ids = ['PNRG', 'PFOOD', 'PMETA', 'PTECH'] as const;
     return ids
       .map((id) => dataset.records.find((r) => r.id === id))
       .filter((r): r is CommodityRecord => Boolean(r))
@@ -114,7 +124,6 @@ export function CommoditiesPanel({
     [dataset.records, selectedId],
   );
 
-  const periodLabel = period === '1y' ? 'sur 1 an' : `depuis ${period}`;
   const isSideBySide = isWideSidebar && Boolean(selectedItem);
   const pinSelectedCommodity = Boolean(selectedItem) && !isSideBySide;
   const listScrollRef = useRef<HTMLDivElement | null>(null);
@@ -172,18 +181,18 @@ export function CommoditiesPanel({
             : 'order-2 flex min-h-0 flex-1 flex-col overflow-hidden lg:order-1 lg:min-h-[180px]'
         }
       >
-      {/* Clean Header + 3 Big Family Summary Cards */}
+      {/* Clean Header + 4 Family Summary Cards */}
       <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
               <Layers className="h-4 w-4 text-[#D4AF5F]" />
               <h2 className="font-display text-xl font-semibold leading-tight text-[#F3EFE6]">
-                Matières premières
+                Matières &amp; Composants
               </h2>
             </div>
             <p className="mt-0.5 text-[11px] text-[#9AA5B4]">
-              FMI Mensuel ({dataset.latestPeriod}) · Or spot {dataset.goldSpotLive ? 'Live' : 'Instantané'}
+              FMI ({dataset.latestPeriod}) · Or {dataset.goldSpotLive ? 'Live' : 'Instantané'} · Hardware 2020–2026
             </p>
           </div>
           {officialInflationPct !== null && period !== '1y' && (
@@ -196,42 +205,47 @@ export function CommoditiesPanel({
                 <HelpCircle className="h-2.5 w-2.5 text-[#9AA5B4]" />
               </div>
               <div className="font-mono text-xs font-semibold tabular-nums text-[#F3EFE6]">
-                +{officialInflationPct.toFixed(1).replace('.', ',')}%
+                +{officialInflationPct.toFixed(1).replace('.', ',')}{'\u202F%'}
               </div>
             </div>
           )}
         </div>
 
-        {/* 3 Simple Family Cards: Énergie / Alimentation / Métaux */}
-        <div className="mt-2.5 grid grid-cols-3 gap-2">
+        {/* 4 Family Cards: Énergie / Alimentation / Métaux / Tech */}
+        <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {familySummaries.map(({ item, stats }) => {
             const active = selectedId === item.id;
             const accent = getCategoryAccent(item.category);
             const isUp = stats.priceChangePct >= 0;
+            const cardPeriodLabel =
+              stats.effectiveStartYear === '1y'
+                ? 'sur 1 an'
+                : `depuis ${stats.effectiveStartYear}`;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelectId(active ? null : item.id)}
-                className={`pressable cursor-pointer rounded-xl border p-2 text-left transition-colors ${
+                className={`pressable cursor-pointer rounded-xl border px-2 py-1.5 text-left transition-colors ${
                   active
                     ? 'border-[#D4AF5F]/70 bg-[#171E2A]'
                     : 'border-white/10 bg-[#0A0D12]/65 hover:border-white/25'
                 }`}
               >
-                <div className="flex items-center gap-1 text-[11px] text-[#9AA5B4]">
-                  {item.category === 'energie' && <Flame className="h-3 w-3 text-[#F59E0B]" />}
-                  {item.category === 'alimentation' && <Wheat className="h-3 w-3 text-[#2EC486]" />}
-                  {item.category === 'metaux' && <Pickaxe className="h-3 w-3 text-[#D4AF5F]" />}
+                <div className="flex items-center gap-1 text-[10px] text-[#9AA5B4]">
+                  {item.category === 'energie' && <Flame className="h-3 w-3 shrink-0 text-[#F59E0B]" />}
+                  {item.category === 'alimentation' && <Wheat className="h-3 w-3 shrink-0 text-[#2EC486]" />}
+                  {item.category === 'metaux' && <Pickaxe className="h-3 w-3 shrink-0 text-[#D4AF5F]" />}
+                  {item.category === 'tech' && <Cpu className="h-3 w-3 shrink-0 text-[#38BDF8]" />}
                   <span className="truncate">{item.shortFr}</span>
                 </div>
                 <div
-                  className="mt-0.5 font-mono text-sm font-bold tabular-nums"
+                  className="mt-0.5 font-mono text-xs font-bold tabular-nums"
                   style={{ color: isUp ? accent : '#2EC486' }}
                 >
                   {formatSignedPct(stats.priceChangePct)}
                 </div>
-                <div className="text-[10px] text-[#9AA5B4]">{periodLabel}</div>
+                <div className="truncate text-[10px] text-[#9AA5B4]">{cardPeriodLabel}</div>
               </button>
             );
           })}
@@ -259,7 +273,7 @@ export function CommoditiesPanel({
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="mt-2 flex items-center gap-1" role="tablist" aria-label="Filtrer par famille de matières premières">
+        <div className="mt-2 flex flex-wrap items-center gap-1 sm:flex-nowrap" role="tablist" aria-label="Filtrer par famille de matières et composants">
           {CATEGORY_OPTIONS.map((opt) => {
             const active = catFilter === opt.id;
             return (
@@ -269,7 +283,7 @@ export function CommoditiesPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setCatFilter(opt.id)}
-                className={`pressable flex-1 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
+                className={`pressable flex-1 cursor-pointer whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
                   active
                     ? 'bg-[#171E2A] text-[#F3EFE6] ring-1 ring-[#D4AF5F]/45'
                     : 'bg-[#0A0D12]/50 text-[#9AA5B4] hover:text-[#F3EFE6]'
@@ -342,6 +356,11 @@ export function CommoditiesPanel({
                         <span className="text-[#9AA5B4]/45"> · </span>
                         <span>{getCategoryLabel(item.category)}</span>
                       </div>
+                      {item.modelsNoteFr && (
+                        <div className="mt-0.5 truncate text-[10px] text-[#9AA5B4]">
+                          {item.modelsNoteFr}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 flex-col items-end gap-0.5">
@@ -363,12 +382,15 @@ export function CommoditiesPanel({
                     <span className="truncate">
                       Pour {Math.round(refAmount).toLocaleString('fr-FR')} {refRecord.symbol} :{' '}
                       <strong className="font-mono text-[#F3EFE6]">
-                        {formatQty(qtyNow)} {item.unitLabelFr}
-                        {qtyNow >= 2 && !item.unitLabelFr.endsWith('s') && item.unitLabelFr !== 'kg' && item.unitLabelFr !== 'MMBtu' ? 's' : ''}
+                        {formatQty(qtyNow)} {pluralizeUnitFr(item.unitLabelFr, qtyNow)}
                       </strong>
                     </span>
                     <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#9AA5B4]">
-                      vs {formatQty(qtyStart)} ({period === '1y' ? 'il y a 1 an' : period})
+                      vs {formatQty(qtyStart)} (
+                      {stats.effectiveStartYear === '1y'
+                        ? 'il y a 1 an'
+                        : stats.effectiveStartYear}
+                      )
                     </span>
                   </div>
                 </button>
@@ -469,17 +491,24 @@ function CommodityDetailCard({
               {formatSignedPct(stats.priceChangePct)}
             </span>
             <span className="text-[11px] text-[#9AA5B4]">
-              de hausse ({period === '1y' ? 'sur 1 an' : `depuis ${period}`}) · Pouvoir d&apos;achat{' '}
+              {stats.priceChangePct >= 0 ? 'de hausse' : 'de baisse'} (
+              {stats.effectiveStartYear === '1y'
+                ? 'sur 1 an'
+                : `depuis ${stats.effectiveStartYear}`}
+              ) · Pouvoir d&apos;achat{' '}
               <span className="font-mono font-semibold text-[#F3EFE6]">
                 {formatSignedPct(stats.fiatPowerChangePct)}
               </span>
             </span>
           </div>
+          {item.modelsNoteFr && (
+            <p className="mt-1 text-[10px] text-[#9AA5B4]">{item.modelsNoteFr}</p>
+          )}
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Fermer le graphique matière première"
+          aria-label="Fermer le graphique matière première ou composant"
           className="pressable flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-[#9AA5B4] hover:text-[#F3EFE6]"
         >
           <X className="h-3.5 w-3.5" />
@@ -490,17 +519,23 @@ function CommodityDetailCard({
         <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 p-2.5">
           <div className="flex items-center justify-between text-[10px] text-[#9AA5B4]">
             <span>
-              Évolution FMI ({chart.first.year} → {chart.last.year})
+              {item.category === 'tech' ? 'Évolution marché' : 'Évolution FMI'} ({chart.first.year} → {chart.last.year})
             </span>
-            <a
-              href="https://www.imf.org/en/Research/commodity-prices"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[#D4AF5F] hover:underline"
-            >
-              Source FMI PCPS
-              <ExternalLink className="h-2.5 w-2.5" />
-            </a>
+            {item.category === 'tech' ? (
+              <span className="font-mono text-[#38BDF8]">
+                {item.sourceLabelFr ?? 'Marché PC · MSRP & Retail USD'}
+              </span>
+            ) : (
+              <a
+                href="https://www.imf.org/en/Research/commodity-prices"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[#D4AF5F] hover:underline"
+              >
+                Source FMI PCPS
+                <ExternalLink className="h-2.5 w-2.5" />
+              </a>
+            )}
           </div>
           <svg viewBox={`0 0 ${chart.width} ${chart.height}`} className="mt-1 h-14 w-full overflow-visible">
             <defs>

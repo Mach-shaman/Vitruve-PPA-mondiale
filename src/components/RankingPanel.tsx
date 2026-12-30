@@ -6,6 +6,7 @@ import {
   ChevronRight,
   HelpCircle,
   List,
+  Network,
   Search,
   Shield,
   SlidersHorizontal,
@@ -27,6 +28,10 @@ import {
   getFatcaShortBadge,
   type TaxTransparencyFilter,
 } from '../data/taxTransparency';
+import {
+  getCountryBankingNetworks,
+  type BankingNetworkFilter,
+} from '../data/bankingNetworks';
 
 interface RankingPanelProps {
   refRecord: CurrencyPpaRecord;
@@ -41,6 +46,8 @@ interface RankingPanelProps {
   onChangeFilter: (f: RankingFilter) => void;
   taxFilter: TaxTransparencyFilter;
   onChangeTaxFilter: (f: TaxTransparencyFilter) => void;
+  networkFilter: BankingNetworkFilter;
+  onChangeNetworkFilter: (f: BankingNetworkFilter) => void;
   sort: RankingSort;
   onChangeSort: (s: RankingSort) => void;
   search: string;
@@ -70,6 +77,16 @@ const TAX_FILTER_OPTIONS: Array<{ id: TaxTransparencyFilter; label: string }> = 
   { id: 'neither', label: 'Ni CRS ni IGA' },
 ];
 
+const NETWORK_FILTER_OPTIONS: Array<{ id: BankingNetworkFilter; label: string }> = [
+  { id: 'all', label: 'Tous' },
+  { id: 'brics', label: 'BRICS+' },
+  { id: 'cips', label: 'CIPS' },
+  { id: 'sepa', label: 'SEPA' },
+  { id: 'spfs', label: 'SPFS' },
+  { id: 'mbridge', label: 'mBridge' },
+  { id: 'swift_restricted', label: 'Hors SWIFT' },
+];
+
 const SORT_LABELS: Record<RankingSort, string> = {
   power_desc: 'Gain max',
   power_asc: 'Plus cher',
@@ -97,6 +114,8 @@ export function RankingPanel({
   onChangeFilter,
   taxFilter,
   onChangeTaxFilter,
+  networkFilter,
+  onChangeNetworkFilter,
   sort,
   onChangeSort,
   search,
@@ -110,12 +129,16 @@ export function RankingPanel({
   onToggleListExpandedWithDrawer,
 }: RankingPanelProps) {
   const [taxHelpOpen, setTaxHelpOpen] = useState(false);
+  const [networkHelpOpen, setNetworkHelpOpen] = useState(false);
   const [ppaHelpOpen, setPpaHelpOpen] = useState(false);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const selectedItemRef = useRef<HTMLLIElement | null>(null);
   const showFullHeader = !compactHeader || filtersExpanded;
-  const activeFilterCount = (filter !== 'all' ? 1 : 0) + (taxFilter !== 'all' ? 1 : 0);
+  const activeFilterCount =
+    (filter !== 'all' ? 1 : 0) +
+    (taxFilter !== 'all' ? 1 : 0) +
+    (networkFilter !== 'all' ? 1 : 0);
   const unitLabel = catalogScope === 'countries' ? 'pays' : 'devises';
   const refBadge = getDisplayCode(refRecord, catalogScope);
   const nextSort = () => {
@@ -459,6 +482,83 @@ export function RankingPanel({
             </motion.div>
           )}
         </AnimatePresence>
+        {/* Banking & Payment Network Quick Filter Row (SWIFT / BRICS+ / CIPS / SEPA / SPFS / mBridge) */}
+        <div
+          className="mt-1.5 flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Filtrer par réseau bancaire international"
+        >
+          <span className="mr-0.5 flex items-center gap-1 text-[11px] text-[#9AA5B4]">
+            <Network className="h-3 w-3 text-[#D4AF5F]" />
+            <span>Réseaux</span>
+            <button
+              type="button"
+              onClick={() => setNetworkHelpOpen((prev) => !prev)}
+              aria-expanded={networkHelpOpen}
+              aria-label="Comprendre SWIFT, BRICS+, CIPS, SEPA, SPFS et mBridge"
+              data-tooltip="Qu'est-ce que SWIFT, BRICS+, CIPS, SPFS, SEPA et mBridge ?"
+              className={`ml-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                networkHelpOpen
+                  ? 'bg-[#D4AF5F]/25 text-[#D4AF5F]'
+                  : 'text-[#9AA5B4] hover:bg-white/10 hover:text-[#F3EFE6]'
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+          </span>
+          {NETWORK_FILTER_OPTIONS.map((opt) => {
+            const active = networkFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChangeNetworkFilter(opt.id)}
+                className={`pressable cursor-pointer whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
+                    : 'border border-white/10 bg-[#0A0D12]/65 text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Plain-French Glossary Box for Banking Networks */}
+        <AnimatePresence initial={false}>
+          {networkHelpOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2 space-y-1.5 rounded-xl border border-[#D4AF5F]/30 bg-[#0A0D12]/85 p-2.5 text-[11px] leading-relaxed text-[#F3EFE6]/85">
+                <p>
+                  <strong className="font-mono text-[#2EC486]">SWIFT</strong> : messagerie
+                  interbancaire mondiale (200+ pays).{' '}
+                  <strong className="font-mono text-[#8AB8FF]">SEPA</strong> : virements directs en
+                  euros (41 pays européens).
+                </p>
+                <p>
+                  <strong className="font-mono text-[#D4AF5F]">BRICS+</strong> : 11 membres &amp; 10
+                  partenaires développant <strong>BRICS Pay</strong> (règlements en devises locales).
+                </p>
+                <p>
+                  <strong className="font-mono text-[#38BDF8]">CIPS</strong> : réseau chinois de
+                  compensation du yuan (RMB).{' '}
+                  <strong className="font-mono text-[#F27972]">SPFS</strong> : messagerie bancaire
+                  russe alternative.{' '}
+                  <strong className="font-mono text-[#D8B4FE]">mBridge</strong> : pont multi-MNBC
+                  (Chine, HK, Thaïlande, Émirats, Arabie saoudite).
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
           </>
         )}
 
@@ -519,6 +619,7 @@ export function RankingPanel({
               onClick={() => {
                 onChangeFilter('all');
                 onChangeTaxFilter('all');
+                onChangeNetworkFilter('all');
                 onChangeSearch('');
               }}
               className="pressable mt-3 cursor-pointer rounded-lg border border-[#D4AF5F]/40 bg-[#D4AF5F]/15 px-3 py-1.5 text-xs font-medium text-[#D4AF5F] hover:bg-[#D4AF5F]/25"
@@ -641,6 +742,48 @@ export function RankingPanel({
                                   >
                                     {getFatcaShortBadge(tax.fatca)}
                                   </span>
+                                </>
+                              );
+                            })()}
+                            {(() => {
+                              const net = getCountryBankingNetworks(item.countryCode);
+                              return (
+                                <>
+                                  {net.swift !== 'active' && (
+                                    <span
+                                      data-tooltip={net.summaryFr}
+                                      data-tooltip-tone="red"
+                                      className="rounded bg-[#E5534B]/16 px-1 py-0.2 font-mono text-[10px] font-semibold text-[#F27972]"
+                                    >
+                                      {net.swift === 'disconnected' ? 'Hors SWIFT' : 'SWIFT restreint'}
+                                    </span>
+                                  )}
+                                  {net.brics !== 'none' && (
+                                    <span
+                                      data-tooltip={net.summaryFr}
+                                      className="rounded bg-[#D4AF5F]/16 px-1 py-0.2 font-mono text-[10px] font-semibold text-[#D4AF5F]"
+                                    >
+                                      {net.brics === 'member' ? 'BRICS+' : 'BRICS part.'}
+                                    </span>
+                                  )}
+                                  {net.cips === 'direct' && (
+                                    <span
+                                      data-tooltip="Participant direct CIPS (compensation internationale en yuan RMB)"
+                                      data-tooltip-tone="blue"
+                                      className="rounded bg-[#38BDF8]/14 px-1 py-0.2 font-mono text-[10px] font-medium text-[#38BDF8]"
+                                    >
+                                      CIPS
+                                    </span>
+                                  )}
+                                  {net.sepa && net.brics === 'none' && net.cips !== 'direct' && (
+                                    <span
+                                      data-tooltip="Zone SEPA (virements européens en euros)"
+                                      data-tooltip-tone="blue"
+                                      className="rounded bg-[#4F8FF7]/14 px-1 py-0.2 font-mono text-[10px] font-medium text-[#8AB8FF]"
+                                    >
+                                      SEPA
+                                    </span>
+                                  )}
                                 </>
                               );
                             })()}

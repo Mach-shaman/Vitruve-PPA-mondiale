@@ -1,11 +1,21 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.8.1",
-  "releasedAt": "2026-12-29",
+  "version": "1.9.0",
+  "releasedAt": "2026-12-30",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.9.0",
+      "date": "2026-12-30",
+      "highlights": [
+        "Composants électroniques Tech dans Matières & Composants : 10 modèles best-sellers suivis de 2020 à 2026 (GPU NVIDIA RTX 30→50, AMD Radeon RX 6000→9000, CPU Ryzen 5 / Ryzen 7 X3D / Intel Core i5–Ultra 5, RAM DDR4 & DDR5 32 Go) + indice composite Tech",
+        "Réseaux bancaires internationaux sur les 201 pays : statut SWIFT (actif / restreint / hors SWIFT), SEPA (41 pays 2026), BRICS+ (11 membres & 10 partenaires), CIPS (RMB), SPFS, mBridge et rails régionaux (filtres rapides, badges, fiche pays et API MCP/CLI)",
+        "Nouvel onglet Retours & Roadmap dans Connecteurs & MàJ : signalement de bugs, suggestions d'amélioration et contact direct en 1 clic via Cloudflare + Resend (sans exposer d'adresse email), GitHub Issues pré-remplies et roadmap vivante",
+        "Affinage éditorial : remplacement de l'état extrême par « Effondrement · Choc monétaire majeur »"
+      ]
+    },
     {
       "version": "1.8.1",
       "date": "2026-12-29",

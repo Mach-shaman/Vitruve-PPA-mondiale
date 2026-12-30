@@ -7,7 +7,9 @@ import {
 } from '../data/commoditiesSnapshot';
 
 const CURRENT_YEAR = Math.max(2026, new Date().getFullYear());
-const ALL_IMF_IDS = COMMODITY_CATALOG.map((c) => c.id).join('+');
+const ALL_IMF_IDS = COMMODITY_CATALOG.filter((c) => c.category !== 'tech')
+  .map((c) => c.id)
+  .join('+');
 
 const IMF_ANNUAL_URL =
   `https://api.imf.org/external/sdmx/2.1/data/PCPS/G001.${ALL_IMF_IDS}.INDEX+USD.A?startPeriod=1999`;
@@ -16,7 +18,7 @@ const IMF_MONTHLY_URL =
 const BINANCE_GOLD_URL =
   'https://api.binance.com/api/v3/ticker/24hr?symbol=PAXGUSDT';
 
-const CACHE_KEY = 'vitruve_imf_commodities_cache_v1';
+const CACHE_KEY = 'vitruve_imf_commodities_cache_v2';
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const REQUEST_TIMEOUT_MS = 14_000;
 
@@ -221,6 +223,8 @@ export async function fetchCommoditiesDataset(forceRefresh = false): Promise<Com
       isSpotLive: isGold && goldSpotLive,
       change24hPct: isGold && goldSpot ? goldSpot.change24hPct : fb.change24hPct,
       yearlyUsd,
+      modelsNoteFr: meta.modelsNoteFr ?? fb.modelsNoteFr,
+      sourceLabelFr: meta.sourceLabelFr ?? fb.sourceLabelFr,
     };
   });
 
@@ -248,28 +252,40 @@ export function computeCommodityChange(
   period: 1999 | 2002 | 2020 | '1y',
 ): {
   startValueUsd: number;
+  effectiveStartYear: number | '1y';
   priceChangePct: number;
   /** Purchasing power change (%) of fiat measured in this commodity (negative when commodity rose) */
   fiatPowerChangePct: number;
 } {
   let startValueUsd = item.prevYearValueUsd;
+  let effectiveStartYear: number | '1y' = '1y';
   if (period !== '1y') {
-    startValueUsd =
-      item.yearlyUsd[period] ??
-      item.yearlyUsd[
-        Object.keys(item.yearlyUsd)
-          .map(Number)
-          .sort((a, b) => a - b)[0]
-      ] ??
-      item.latestValueUsd;
+    const sortedYears = Object.keys(item.yearlyUsd)
+      .map(Number)
+      .sort((a, b) => a - b);
+    if (item.yearlyUsd[period] !== undefined) {
+      startValueUsd = item.yearlyUsd[period];
+      effectiveStartYear = period;
+    } else if (sortedYears.length > 0) {
+      effectiveStartYear = sortedYears[0];
+      startValueUsd = item.yearlyUsd[effectiveStartYear];
+    } else {
+      effectiveStartYear = period;
+      startValueUsd = item.latestValueUsd;
+    }
   }
 
   if (!startValueUsd || startValueUsd <= 0) {
-    return { startValueUsd: item.latestValueUsd, priceChangePct: 0, fiatPowerChangePct: 0 };
+    return {
+      startValueUsd: item.latestValueUsd,
+      effectiveStartYear,
+      priceChangePct: 0,
+      fiatPowerChangePct: 0,
+    };
   }
 
   const priceChangePct = Math.round(((item.latestValueUsd / startValueUsd) - 1) * 1000) / 10;
   const fiatPowerChangePct = Math.round(((startValueUsd / item.latestValueUsd) - 1) * 1000) / 10;
 
-  return { startValueUsd, priceChangePct, fiatPowerChangePct };
+  return { startValueUsd, effectiveStartYear, priceChangePct, fiatPowerChangePct };
 }

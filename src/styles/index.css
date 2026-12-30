@@ -277,7 +277,8 @@ html[data-theme="light"] [class*="text-rose-300"] {
 
 html[data-theme="light"] [class*="text-[#8AB8FF]"],
 html[data-theme="light"] [class*="text-[#9CC2FF]"],
-html[data-theme="light"] [class*="text-[#4F8FF7]"] {
+html[data-theme="light"] [class*="text-[#4F8FF7]"],
+html[data-theme="light"] [class*="text-[#38BDF8]"] {
   color: #1D56B8 !important;
 }
 

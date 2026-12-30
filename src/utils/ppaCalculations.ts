@@ -280,8 +280,8 @@ export function getMoodFromScore(scorePct: number): MoodDescriptor {
   const t = (-65 - safeScore) / 35;
   return {
     state: 'effondrement',
-    labelFr: 'Fin du Monde',
-    subtitleFr: "Effondrement · Mode survie sous la tente",
+    labelFr: 'Effondrement',
+    subtitleFr: "Choc monétaire majeur · Perte critique de pouvoir d'achat",
     accentHex: '#D94A2B',
     secondaryHex: '#7A2018',
     intensity: clamp(-0.85 - t * 0.15, -1, -0.85),

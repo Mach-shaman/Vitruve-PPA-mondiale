@@ -1,0 +1,47 @@
+{
+  "updatedAt": "2026-12-30",
+  "feedbackEndpoint": "https://vitruve-feedback.cooper-avalos527.workers.dev/api/feedback",
+  "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
+  "columns": {
+    "shipped": [
+      {
+        "title": "Panneau redimensionnable & globe 3D adaptatif",
+        "tag": "v1.8.1",
+        "note": "Poignée dorée glisser-déposer, mode 2 colonnes auto dès 760 px et fiche pays collée sous la sélection."
+      },
+      {
+        "title": "Polices locales 100 % hors-ligne & typographie FR",
+        "tag": "v1.8.1",
+        "note": "Polices embarquées sans CDN, plancher lisible >= 10 px, virgules décimales et espaces fines insécables."
+      },
+      {
+        "title": "Composants Tech (GPU, CPU, RAM 2020–2026)",
+        "tag": "v1.9.0",
+        "note": "NVIDIA RTX 30→50, AMD RX 6000→9000, Ryzen/Core et RAM DDR4/DDR5 face à l'inflation."
+      },
+      {
+        "title": "Réseaux bancaires internationaux (201 pays)",
+        "tag": "v1.9.0",
+        "note": "Statut SWIFT, SEPA (41 pays), BRICS+, CIPS, SPFS, mBridge et rails de paiement régionaux."
+      },
+      {
+        "title": "Portail Retours 1 clic & Roadmap intégré",
+        "tag": "v1.9.0",
+        "note": "Envoi direct de bugs, idées ou demandes de contact sans exposer d'email, plus GitHub Issues."
+      },
+      {
+        "title": "Visas & Résidence (201 pays) + MàJ 1 clic",
+        "tag": "v1.7–1.8",
+        "note": "Matrice passeports 200 × 200, visas longue durée et mise à jour bureau directe dans l'app."
+      }
+    ],
+    "inProgress": [
+      {
+        "title": "Bêta privée 50 testeurs & retours terrain",
+        "tag": "Bêta",
+        "note": "Collecte des retours utilisateurs et préparation de la prochaine version."
+      }
+    ],
+    "planned": []
+  }
+}

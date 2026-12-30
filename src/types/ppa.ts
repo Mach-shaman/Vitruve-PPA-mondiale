@@ -181,7 +181,7 @@ export type RealityPeriod = 1999 | 2002 | 2010 | 2020;
 
 export type InflationStrategy = 'cash' | 'livretA' | 'gold' | 'btc';
 
-export type CommodityCategory = 'index' | 'energie' | 'alimentation' | 'metaux';
+export type CommodityCategory = 'index' | 'energie' | 'alimentation' | 'metaux' | 'tech';
 
 export type CommodityPeriodPreset = 1999 | 2002 | 2020 | '1y';
 
@@ -194,6 +194,10 @@ export interface CommodityCatalogItem {
   unitLabelFr: string;
   /** Factor converting raw IMF USD value to clear metric unit (e.g. cents/lb -> USD/kg) */
   unitScale: number;
+  /** Optional generation / best-seller model lineage (used for tech hardware benchmarks) */
+  modelsNoteFr?: string;
+  /** Optional source label overriding IMF PCPS for non-IMF market series */
+  sourceLabelFr?: string;
 }
 
 export interface CommodityRecord {
@@ -209,6 +213,8 @@ export interface CommodityRecord {
   isSpotLive: boolean;
   change24hPct: number | null;
   yearlyUsd: Record<number, number>;
+  modelsNoteFr?: string;
+  sourceLabelFr?: string;
 }
 
 export interface CommoditiesDataset {

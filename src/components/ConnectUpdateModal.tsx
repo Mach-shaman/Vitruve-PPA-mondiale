@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  MessageSquarePlus,
   Plug,
   RefreshCw,
   Send,
@@ -29,8 +30,9 @@ import {
   getSdrStatusMeta,
 } from '../services/macroRegimeService';
 import { getCountryTaxTransparency } from '../data/taxTransparency';
+import { FeedbackRoadmapTab } from './FeedbackRoadmapTab';
 
-export type HubTab = 'ai' | 'mcp' | 'updates';
+export type HubTab = 'ai' | 'mcp' | 'updates' | 'feedback';
 
 interface LocalBridgeStatus {
   ok: boolean;
@@ -897,7 +899,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
             exit={{ opacity: 0, scale: 0.95, y: 8 }}
             transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#D4AF5F]/30 bg-[#11161F] shadow-2xl shadow-black/80"
+            className="relative flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#D4AF5F]/30 bg-[#11161F] shadow-2xl shadow-black/80"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-4">
@@ -911,7 +913,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                     Connecteurs, IA &amp; Mises à jour
                   </h2>
                   <span className="rounded-md border border-[#D4AF5F]/35 bg-[#D4AF5F]/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#D4AF5F]">
-                    v{bridgeStatus?.version ?? '1.5.0'}
+                    v{bridgeStatus?.version ?? '1.9.0'}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#9AA5B4]">
@@ -929,17 +931,18 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
               </button>
             </div>
 
-            {/* 3-Tab Switcher */}
+            {/* 4-Tab Switcher */}
             <div
               role="tablist"
-              aria-label="Sections Connecteurs et Mises à jour"
-              className="grid grid-cols-3 gap-1.5 border-b border-white/10 bg-[#0A0D12]/60 px-6 py-2.5"
+              aria-label="Sections Connecteurs, Mises à jour et Retours"
+              className="grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#0A0D12]/60 px-6 py-2.5 sm:grid-cols-4"
             >
               {(
                 [
                   { id: 'ai' as HubTab, label: 'Moteur IA', icon: Bot },
-                  { id: 'mcp' as HubTab, label: 'MCP · CLI · Obsidian', icon: Terminal },
+                  { id: 'mcp' as HubTab, label: 'MCP · CLI', icon: Terminal },
                   { id: 'updates' as HubTab, label: 'Mises à jour', icon: Download },
+                  { id: 'feedback' as HubTab, label: 'Retours & Roadmap', icon: MessageSquarePlus },
                 ] as const
               ).map((item) => {
                 const Icon = item.icon;
@@ -951,14 +954,14 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                     role="tab"
                     aria-selected={active}
                     onClick={() => setTab(item.id)}
-                    className={`pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    className={`pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
                       active
                         ? 'border-[#D4AF5F]/55 bg-[#D4AF5F]/16 text-[#D4AF5F]'
                         : 'border-white/10 bg-[#11161F] text-[#9AA5B4] hover:border-[#D4AF5F]/35 hover:text-[#F3EFE6]'
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{item.label}</span>
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
@@ -966,7 +969,7 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
 
             {/* Tab Content */}
             <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4 text-xs text-[#F3EFE6]/90">
-              {bridgeStatus?.mode === 'static-web' && (
+              {bridgeStatus?.mode === 'static-web' && tab !== 'feedback' && (
                 <div className="rounded-xl border border-[#D4AF5F]/35 bg-[#D4AF5F]/10 px-3 py-2 text-[11px] text-[#F3EFE6]">
                   <strong>Mode web statique</strong> : le pont local (moteur IA local et mise à jour
                   automatique) nécessite de lancer Vitruve en local (`npm run dev`). Les configurations
@@ -1716,6 +1719,16 @@ npm run cli -- obsidian ${obsidianTarget.countryCode} --ref ${refRecord.currency
                     </div>
                   </div>
                 </>
+              )}
+
+              {tab === 'feedback' && (
+                <FeedbackRoadmapTab
+                  appVersion={bridgeStatus?.version ?? '1.9.0'}
+                  runtimeMode={bridgeStatus?.mode ?? 'static-web'}
+                  githubRepo={bridgeStatus?.githubRepo ?? 'Mach-shaman/Vitruve-PPA-mondiale'}
+                  refRecord={refRecord}
+                  selectedTarget={selectedTarget}
+                />
               )}
             </div>
           </motion.div>

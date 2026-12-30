@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Activity, ArrowRight, Coins, ExternalLink, HelpCircle, Landmark, Maximize2, Minimize2, Plane, Scale, Shield, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Activity, ArrowRight, Coins, ExternalLink, HelpCircle, Landmark, Maximize2, Minimize2, Network, Plane, Scale, Shield, TrendingDown, TrendingUp, X } from 'lucide-react';
 import type {
   CatalogScope,
   CountryCbdcInfo,
@@ -16,6 +16,7 @@ import {
   getCrsShortBadge,
   getFatcaShortBadge,
 } from '../data/taxTransparency';
+import { getCountryBankingNetworks } from '../data/bankingNetworks';
 import { CBDC_STATUS_META, getCountryCbdcInfo } from '../data/cbdcData';
 import {
   FOREIGN_INCOME_BADGE_CLASS,
@@ -68,6 +69,7 @@ export function CurrencyDetailDrawer({
   onClose,
 }: CurrencyDetailDrawerProps) {
   const [sdrHelpOpen, setSdrHelpOpen] = useState(false);
+  const [networkHelpOpen, setNetworkHelpOpen] = useState(false);
 
   const equivalentBudget = useMemo(() => {
     return budget * (refRecord.liveCplUsd / target.liveCplUsd);
@@ -512,6 +514,94 @@ export function CurrencyDetailDrawer({
               <strong className="font-medium text-[#F3EFE6]/90">{cbdc.projectNameFr}</strong> ·{' '}
               {cbdc.timelineFr}.
             </p>
+          </div>
+        );
+      })()}
+
+      {/* International Banking & Payment Networks Strip (SWIFT / SEPA / BRICS+ / CIPS / SPFS / mBridge) */}
+      {(() => {
+        const net = getCountryBankingNetworks(target.countryCode);
+        const swiftClass =
+          net.swift === 'active'
+            ? 'border-[#2EC486]/40 bg-[#2EC486]/12 text-[#7CE5B5]'
+            : net.swift === 'restricted'
+              ? 'border-[#F59E0B]/45 bg-[#F59E0B]/14 text-[#F7B955]'
+              : 'border-[#E5534B]/50 bg-[#E5534B]/16 text-[#F27972]';
+        return (
+          <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 px-2.5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#9AA5B4]">
+                <Network className="h-3 w-3 text-[#D4AF5F]" />
+                <span>Réseaux bancaires · {target.countryNameFr}</span>
+                <button
+                  type="button"
+                  onClick={() => setNetworkHelpOpen((prev) => !prev)}
+                  data-tooltip="Comprendre SWIFT, BRICS+, CIPS, SPFS, SEPA et mBridge"
+                  aria-label="Explication des réseaux bancaires internationaux"
+                  className="ml-0.5 inline-flex cursor-pointer items-center text-[#9AA5B4] hover:text-[#D4AF5F]"
+                >
+                  <HelpCircle className="h-3 w-3" />
+                </button>
+              </span>
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${swiftClass}`}
+              >
+                {net.swiftLabelFr}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {net.sepa && (
+                <span className="rounded border border-[#4F8FF7]/40 bg-[#4F8FF7]/14 px-1.5 py-px font-mono text-[10px] font-semibold text-[#8AB8FF]">
+                  SEPA
+                </span>
+              )}
+              {net.brics !== 'none' && (
+                <span className="rounded border border-[#D4AF5F]/50 bg-[#D4AF5F]/16 px-1.5 py-px font-mono text-[10px] font-semibold text-[#D4AF5F]">
+                  {net.bricsLabelFr}
+                </span>
+              )}
+              {net.cips !== 'none' && (
+                <span
+                  className={`rounded border px-1.5 py-px font-mono text-[10px] font-semibold ${
+                    net.cips === 'direct'
+                      ? 'border-[#38BDF8]/45 bg-[#38BDF8]/14 text-[#38BDF8]'
+                      : 'border-white/15 bg-white/[0.05] text-[#9AA5B4]'
+                  }`}
+                >
+                  {net.cipsLabelFr}
+                </span>
+              )}
+              {net.spfs && (
+                <span className="rounded border border-[#E5534B]/40 bg-[#E5534B]/12 px-1.5 py-px font-mono text-[10px] font-semibold text-[#F27972]">
+                  SPFS
+                </span>
+              )}
+              {net.mbridge && (
+                <span className="rounded border border-[#A855F7]/45 bg-[#A855F7]/14 px-1.5 py-px font-mono text-[10px] font-semibold text-[#D8B4FE]">
+                  mBridge
+                </span>
+              )}
+              {net.regionalRail && (
+                <span className="rounded border border-white/15 bg-[#11161F] px-1.5 py-px font-mono text-[10px] text-[#9AA5B4]">
+                  {net.regionalRail}
+                </span>
+              )}
+            </div>
+
+            <p className="mt-1 text-[11px] leading-snug text-[#9AA5B4]">{net.summaryFr}</p>
+
+            {networkHelpOpen && (
+              <p className="mt-1.5 rounded-lg border border-[#D4AF5F]/20 bg-[#11161F]/80 p-2 text-[10px] leading-snug text-[#9AA5B4]">
+                <strong className="text-[#F3EFE6]">SWIFT</strong> : virements internationaux
+                mondiaux · <strong className="text-[#F3EFE6]">SEPA</strong> : zone euro/Europe (41
+                pays) · <strong className="text-[#F3EFE6]">BRICS+</strong> : membres &amp;
+                partenaires BRICS Pay · <strong className="text-[#F3EFE6]">CIPS</strong> : réseau
+                chinois en yuan (RMB) · <strong className="text-[#F3EFE6]">SPFS</strong> : réseau
+                bancaire russe · <strong className="text-[#F3EFE6]">mBridge</strong> : pont
+                multi-MNBC.
+              </p>
+            )}
           </div>
         );
       })()}

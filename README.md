@@ -1,6 +1,6 @@
 # Vitruve PPA — Faites l'arbitrage de votre monnaie à l'international
 
-**Site officiel :** [vitruveppa.com](https://vitruveppa.com)
+**Site officiel :** [vitruveppa.com](https://vitruveppa.com) · **Application web :** [vitruveppa.app](https://vitruveppa.app)
 
 J'utilise la parité de pouvoir d'achat depuis plus de 15 ans pour gérer mes achats de devises et ma consommation générale. J'explique souvent que la monnaie qui dort sur un compte bancaire est mangée par l'inflation quoi qu'il arrive, pour finalement vous faire perdre du pouvoir d'achat au fil des années. On pourrait penser que c'est l'or qui prend de la valeur : en réalité, c'est simplement la monnaie qui se déprécie.
 

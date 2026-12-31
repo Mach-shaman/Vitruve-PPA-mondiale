@@ -1,8 +1,16 @@
-# Vitruve PPA — Observatoire 3D du Pouvoir d'Achat, Macro, DTS & Fiscalité
+# Vitruve PPA — Faites l'arbitrage de votre monnaie à l'international
 
 **Site officiel :** [vitruveppa.com](https://vitruveppa.com)
 
-Observatoire monétaire et macroéconomique interactif en **React + TypeScript + Three.js** (Globe Armillaire 3D + Astrolabe Céleste, mode Jour / Nuit), couvrant **200 pays et territoires** avec synchronisation temps réel sur les API publiques officielles.
+J'utilise la parité de pouvoir d'achat depuis plus de 15 ans pour gérer mes achats de devises et ma consommation générale. J'explique souvent que la monnaie qui dort sur un compte bancaire est mangée par l'inflation quoi qu'il arrive, pour finalement vous faire perdre du pouvoir d'achat au fil des années. On pourrait penser que c'est l'or qui prend de la valeur : en réalité, c'est simplement la monnaie qui se déprécie.
+
+Pour celles et ceux qui ne comprennent rien à la monnaie, j'ai intégré la majorité des connecteurs MCP et CLI afin de brancher vos IA et d'obtenir toutes les informations en temps réel.
+
+L'application a été conçue pour rester fonctionnelle même en cas de coupure internet : vous rechargez automatiquement les données de temps en temps, puis vous pouvez faire vos analyses en local, hors ligne, en toute simplicité. Elle est codée en Rust pour être mieux optimisée.
+
+Je trouve le résultat plutôt pas mal. Le projet continuera d'être amélioré au fur et à mesure et restera open source pour toute personne souhaitant gérer son pouvoir d'achat. J'aurais aimé avoir cet outil il y a 20 ans, mais sans les agents IA cela demandait trop de temps et de travail pour arriver à ce niveau. Je vous recommande de lancer les projets qui traînent dans votre tête depuis des années pour améliorer le quotidien des gens dans tous les domaines.
+
+Si vous aimez ce dépôt, laissez-moi une étoile. À très vite.
 
 ## Fonctionnalités principales
 

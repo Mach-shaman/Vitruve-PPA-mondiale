@@ -6,7 +6,7 @@ J'utilise la parité de pouvoir d'achat depuis plus de 15 ans pour gérer mes ac
 
 Pour celles et ceux qui ne comprennent rien à la monnaie, j'ai intégré la majorité des connecteurs MCP et CLI afin de brancher vos IA et d'obtenir toutes les informations en temps réel.
 
-L'application a été conçue pour rester fonctionnelle même en cas de coupure internet : vous rechargez automatiquement les données de temps en temps, puis vous pouvez faire vos analyses en local, hors ligne, en toute simplicité. Elle est codée en Rust pour être mieux optimisée.
+L'application a été conçue pour rester fonctionnelle même en cas de coupure internet : vous rechargez automatiquement les données de temps en temps, puis vous pouvez faire vos analyses en local, hors ligne, en toute simplicité. Elle est construite en TypeScript, React, Three.js et Electron pour tourner sur Windows, macOS, Linux et le web — et une version optimisée en Rust ou Blood arrivera prochainement.
 
 Je trouve le résultat plutôt pas mal. Le projet continuera d'être amélioré au fur et à mesure et restera open source pour toute personne souhaitant gérer son pouvoir d'achat. J'aurais aimé avoir cet outil il y a 20 ans, mais sans les agents IA cela demandait trop de temps et de travail pour arriver à ce niveau. Je vous recommande de lancer les projets qui traînent dans votre tête depuis des années pour améliorer le quotidien des gens dans tous les domaines.
 

@@ -1,5 +1,7 @@
 # Vitruve PPA — Observatoire 3D du Pouvoir d'Achat, Macro, DTS & Fiscalité
 
+**Site officiel :** [vitruveppa.com](https://vitruveppa.com)
+
 Observatoire monétaire et macroéconomique interactif en **React + TypeScript + Three.js** (Globe Armillaire 3D + Astrolabe Céleste, mode Jour / Nuit), couvrant **200 pays et territoires** avec synchronisation temps réel sur les API publiques officielles.
 
 ## Fonctionnalités principales

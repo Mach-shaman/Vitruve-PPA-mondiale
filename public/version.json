@@ -1,11 +1,20 @@
 {
   "name": "Vitruve PPA",
-  "version": "1.9.0",
-  "releasedAt": "2026-12-30",
+  "version": "1.9.1",
+  "releasedAt": "2027-01-01",
   "channel": "stable",
   "githubRepo": "Mach-shaman/Vitruve-PPA-mondiale",
   "manifestUrl": "",
   "changelog": [
+    {
+      "version": "1.9.1",
+      "date": "2027-01-01",
+      "highlights": [
+        "Sélecteur d'année exact (1999 → 2026) et raccourcis 2025 / 2026 (YTD → Live) dans les onglets Érosion, Réalité et Matières & Composants",
+        "Calculs d'érosion, de parité réelle et d'indices matières premières enrichis pour toutes les périodes sélectionnées",
+        "Publication officielle en accès public sur vitruveppa.app (site vitrine sur vitruveppa.com) et ouverture publique du dépôt GitHub"
+      ]
+    },
     {
       "version": "1.9.0",
       "date": "2026-12-30",

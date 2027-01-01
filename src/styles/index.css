@@ -96,6 +96,11 @@ html[data-theme="light"] input::placeholder {
   color: #536275 !important;
 }
 
+html[data-theme="light"] select option {
+  background-color: #FFFDF9;
+  color: #141E2C;
+}
+
 /* Responsive button press feel (Emil Kowalski design engineering) */
 .pressable {
   transition: transform 150ms var(--ease-out-expo), background-color 180ms ease, border-color 180ms ease, color 180ms ease;

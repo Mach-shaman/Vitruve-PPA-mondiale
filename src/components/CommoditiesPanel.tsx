@@ -25,12 +25,17 @@ interface CommoditiesPanelProps {
 
 type CategoryFilter = 'all' | 'energie' | 'alimentation' | 'metaux' | 'tech';
 
-const PERIOD_OPTIONS: Array<{ id: CommodityPeriodPreset; label: string }> = [
-  { id: 1999, label: 'Depuis 1999' },
-  { id: 2002, label: 'Depuis 2002' },
-  { id: 2020, label: 'Depuis 2020' },
-  { id: '1y', label: 'Sur 1 an' },
+const PERIOD_OPTIONS: Array<{ id: CommodityPeriodPreset; label: string; tooltip?: string }> = [
+  { id: 1999, label: '1999', tooltip: 'Depuis 1999 (lancement Euro)' },
+  { id: 2002, label: '2002', tooltip: 'Depuis 2002 (billets Euro)' },
+  { id: 2020, label: '2020', tooltip: 'Depuis 2020 (pré-COVID / Tech)' },
+  { id: 2025, label: '2025', tooltip: 'Depuis 2025' },
+  { id: 2026, label: '2026', tooltip: 'En 2026 (YTD → Live)' },
+  { id: '1y', label: '1 an', tooltip: 'Variation glissante sur 12 mois' },
 ];
+
+const COMMODITY_PRESET_YEARS = new Set<number>([1999, 2002, 2020, 2025, 2026]);
+const ALL_COMMODITY_YEARS = Array.from({ length: 2026 - 1999 + 1 }, (_, i) => 1999 + i);
 
 const CATEGORY_OPTIONS: Array<{ id: CategoryFilter; label: string }> = [
   { id: 'all', label: 'Tout' },
@@ -220,7 +225,9 @@ export function CommoditiesPanel({
             const cardPeriodLabel =
               stats.effectiveStartYear === '1y'
                 ? 'sur 1 an'
-                : `depuis ${stats.effectiveStartYear}`;
+                : stats.effectiveStartYear >= 2026
+                  ? 'en 2026 (YTD)'
+                  : `depuis ${stats.effectiveStartYear}`;
             return (
               <button
                 key={item.id}
@@ -251,8 +258,12 @@ export function CommoditiesPanel({
           })}
         </div>
 
-        {/* Period Pills */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1" role="group" aria-label="Période matières premières">
+        {/* Period Pills (1999 -> 2026 + 1 an) + Exact Year Picker */}
+        <div
+          className="mt-2.5 flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Période matières premières"
+        >
           {PERIOD_OPTIONS.map((opt) => {
             const active = period === opt.id;
             return (
@@ -260,7 +271,8 @@ export function CommoditiesPanel({
                 key={String(opt.id)}
                 type="button"
                 onClick={() => onChangePeriod(opt.id)}
-                className={`pressable cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
+                data-tooltip={opt.tooltip}
+                className={`pressable flex-1 min-w-[42px] cursor-pointer rounded-lg px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                   active
                     ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
                     : 'border border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
@@ -270,6 +282,23 @@ export function CommoditiesPanel({
               </button>
             );
           })}
+          <select
+            aria-label="Choisir une année de départ de 1999 à 2026"
+            value={typeof period === 'number' ? period : 2025}
+            onChange={(e) => onChangePeriod(Number(e.target.value))}
+            data-tooltip="Toutes les années disponibles (1999 → 2026)"
+            className={`w-[70px] shrink-0 cursor-pointer rounded-lg border px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors focus:outline-none ${
+              typeof period === 'number' && !COMMODITY_PRESET_YEARS.has(period)
+                ? 'border-[#D4AF5F] bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
+                : 'border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
+            }`}
+          >
+            {ALL_COMMODITY_YEARS.map((yr) => (
+              <option key={yr} value={yr} className="bg-[#11161F] text-[#F3EFE6]">
+                {yr}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Category Filter Tabs */}
@@ -423,10 +452,27 @@ function CommodityDetailCard({
 
   const chart = useMemo(() => {
     const startYr = period === '1y' ? 2020 : period;
-    const pts = Object.entries(item.yearlyUsd)
-      .map(([yr, v]) => ({ year: Number(yr), value: item.isIndex ? v : v * fx }))
+    const rawPts: Array<{ year: number; label: string; value: number }> = Object.entries(item.yearlyUsd)
+      .map(([yr, v]) => ({
+        year: Number(yr),
+        label: String(yr),
+        value: item.isIndex ? v : v * fx,
+      }))
       .filter((p) => p.year >= startYr && p.value > 0)
       .sort((a, b) => a.year - b.year);
+
+    // When only the latest year (e.g. 2026) is selected, show a clean 2-point YTD -> Live curve
+    const pts =
+      rawPts.length === 1
+        ? [
+            rawPts[0],
+            {
+              year: rawPts[0].year,
+              label: 'Live',
+              value: item.isIndex ? item.latestValueUsd : item.latestValueUsd * fx,
+            },
+          ]
+        : rawPts;
 
     if (pts.length < 2) return null;
 
@@ -494,7 +540,9 @@ function CommodityDetailCard({
               {stats.priceChangePct >= 0 ? 'de hausse' : 'de baisse'} (
               {stats.effectiveStartYear === '1y'
                 ? 'sur 1 an'
-                : `depuis ${stats.effectiveStartYear}`}
+                : stats.effectiveStartYear >= 2026
+                  ? 'en 2026 (YTD)'
+                  : `depuis ${stats.effectiveStartYear}`}
               ) · Pouvoir d&apos;achat{' '}
               <span className="font-mono font-semibold text-[#F3EFE6]">
                 {formatSignedPct(stats.fiatPowerChangePct)}
@@ -519,7 +567,7 @@ function CommodityDetailCard({
         <div className="mt-2 rounded-xl border border-white/10 bg-[#0A0D12]/65 p-2.5">
           <div className="flex items-center justify-between text-[10px] text-[#9AA5B4]">
             <span>
-              {item.category === 'tech' ? 'Évolution marché' : 'Évolution FMI'} ({chart.first.year} → {chart.last.year})
+              {item.category === 'tech' ? 'Évolution marché' : 'Évolution FMI'} ({chart.first.label} → {chart.last.label})
             </span>
             {item.category === 'tech' ? (
               <span className="font-mono text-[#38BDF8]">
@@ -555,10 +603,10 @@ function CommodityDetailCard({
             />
             <circle cx={chart.last.x} cy={chart.last.y} r="3.4" fill="#F3EFE6" stroke={accent} strokeWidth="1.5" />
             <text x={chart.first.x} y={chart.height - 1} fill="#9AA5B4" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-              {chart.first.year}
+              {chart.first.label}
             </text>
             <text x={chart.last.x} y={chart.height - 1} textAnchor="end" fill="#9AA5B4" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-              {chart.last.year}
+              {chart.last.label}
             </text>
           </svg>
         </div>

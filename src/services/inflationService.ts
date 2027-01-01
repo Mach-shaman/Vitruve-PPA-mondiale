@@ -1,4 +1,4 @@
-import type { BtcMarketData, CurrencyPpaRecord } from '../types/ppa';
+import type { BtcMarketData, CountryMacroData, CurrencyPpaRecord } from '../types/ppa';
 import {
   BTC_USD_HISTORY,
   EUR_PER_USD_HISTORY,
@@ -51,6 +51,7 @@ export interface CpiDatasetResult {
 
 export interface InflationTimelinePoint {
   year: number;
+  label?: string;
   cpi: number;
   /** Annual YoY inflation (%) vs previous year */
   yoyInflationPct: number;
@@ -365,7 +366,7 @@ function getBtcPriceInCurrency(
   fxByCountry?: FxHistoryByCountry,
 ): number {
   const fx = getHistoricalFxPerUsd(year, record, fxByCountry, CURRENT_YEAR);
-  if (year >= 2025) {
+  if (year >= CURRENT_YEAR) {
     return liveBtc.priceUsd * fx;
   }
   const clampedYr = Math.min(2025, Math.max(2013, year));
@@ -374,13 +375,50 @@ function getBtcPriceInCurrency(
 }
 
 /**
+ * Extends a country's annual CPI series up to CURRENT_YEAR (2026) using official
+ * macro YoY inflation (OECD/IMF/WB) when annual World Bank FP.CPI.TOTL stops at 2025.
+ */
+function buildExtendedCpiSeries(
+  rawSeries: Record<number, number>,
+  inflationYoYPct?: number | null,
+): Record<number, number> {
+  const extended: Record<number, number> = { ...rawSeries };
+  const yrs = Object.keys(extended)
+    .map(Number)
+    .filter((y) => Number.isFinite(y) && extended[y] > 0)
+    .sort((a, b) => a - b);
+  if (yrs.length === 0) return extended;
+
+  const lastYr = yrs[yrs.length - 1];
+  if (lastYr < CURRENT_YEAR) {
+    let annualRate: number;
+    if (typeof inflationYoYPct === 'number' && Number.isFinite(inflationYoYPct)) {
+      annualRate = Math.max(-20, Math.min(200, inflationYoYPct)) / 100;
+    } else if (yrs.length >= 2) {
+      const prevVal = extended[yrs[yrs.length - 2]];
+      const lastVal = extended[lastYr];
+      annualRate = prevVal > 0 ? Math.max(-0.1, Math.min(1.0, lastVal / prevVal - 1)) : 0.02;
+    } else {
+      annualRate = 0.02;
+    }
+    let val = extended[lastYr];
+    for (let y = lastYr + 1; y <= CURRENT_YEAR; y += 1) {
+      val = round2(val * (1 + annualRate));
+      extended[y] = val;
+    }
+  }
+  return extended;
+}
+
+/**
  * Computes full year-by-year inflation erosion and real savings comparisons
- * (Cash 0%, Livret A, Physical Gold, Bitcoin) from `startYear` to latest CPI year.
+ * (Cash 0%, Livret A, Physical Gold, Bitcoin) from `startYear` to latest CPI year (2026).
  */
 export function computeInflationErosion(params: {
   record: CurrencyPpaRecord;
   cpiByCountry: CpiDatasetByCountry;
   fxByCountry?: FxHistoryByCountry;
+  macroByCountry?: Record<string, CountryMacroData>;
   initialAmount: number;
   startYear: number;
   playbackYear: number | null;
@@ -391,6 +429,7 @@ export function computeInflationErosion(params: {
     record,
     cpiByCountry,
     fxByCountry,
+    macroByCountry,
     initialAmount,
     startYear,
     playbackYear,
@@ -400,21 +439,107 @@ export function computeInflationErosion(params: {
   const rawSeries = cpiByCountry[record.countryCode];
   if (!rawSeries) return null;
 
-  const availableYears = Object.keys(rawSeries)
+  const inflationYoYPct = macroByCountry?.[record.countryCode]?.inflationYoYPct ?? null;
+  const series = buildExtendedCpiSeries(rawSeries, inflationYoYPct);
+
+  const availableYears = Object.keys(series)
     .map(Number)
-    .filter((y) => Number.isFinite(y) && rawSeries[y] > 0)
+    .filter((y) => Number.isFinite(y) && series[y] > 0)
     .sort((a, b) => a - b);
 
   if (availableYears.length < 2) return null;
 
-  // Resolve effective startYear (closest available >= startYear, else first available)
-  const effectiveStart =
-    availableYears.find((y) => y >= startYear) ?? availableYears[0];
   const endYear = availableYears[availableYears.length - 1];
+  const clampedStart = Math.min(endYear, Math.max(availableYears[0], Math.round(startYear)));
+  const effectiveStart =
+    availableYears.find((y) => y >= clampedStart) ?? availableYears[0];
+  const safeAmount = Math.max(1, initialAmount);
+
+  // Special YTD window when user picks the latest year (e.g. 2026 -> Live)
+  if (effectiveStart >= endYear) {
+    const prevYr = availableYears[availableYears.length - 2];
+    const prevCpi = series[prevYr];
+    const endCpi = series[endYear];
+    const startCpi = prevCpi > 0 && endCpi > 0 ? Math.sqrt(prevCpi * endCpi) : endCpi;
+    const priceFactor = startCpi > 0 ? endCpi / startCpi : 1;
+    const ytdRate = round1((priceFactor - 1) * 100);
+    const cashRealRatio = endCpi > 0 ? startCpi / endCpi : 1;
+    const cashRealValue = round2(safeAmount * cashRealRatio);
+    const cashRealChangePct = round1((cashRealRatio - 1) * 100);
+    const cashEatenAmount = round2(Math.max(0, safeAmount - cashRealValue));
+    const neededEquivalentAmount = round2(safeAmount * priceFactor);
+
+    const livretRate = (LIVRET_A_RATES_PCT[endYear] ?? 1.70) / 2;
+    const livretANominal = safeAmount * (1 + livretRate / 100);
+    const livretARealValue = round2(livretANominal / priceFactor);
+    const livretARealChangePct = round1((livretARealValue / safeAmount - 1) * 100);
+
+    const prevGold = getGoldPriceInCurrency(prevYr, record, endYear, fxByCountry, liveGoldSpotUsd);
+    const curGold = getGoldPriceInCurrency(endYear, record, endYear, fxByCountry, liveGoldSpotUsd);
+    const startGold = (prevGold + curGold) / 2;
+    const goldNominal = startGold > 0 ? safeAmount * (curGold / startGold) : safeAmount;
+    const goldRealValue = round2(goldNominal / priceFactor);
+    const goldRealChangePct = round1((goldRealValue / safeAmount - 1) * 100);
+
+    const points: InflationTimelinePoint[] = [
+      {
+        year: endYear,
+        label: String(endYear),
+        cpi: startCpi,
+        yoyInflationPct: 0,
+        cumulativeInflationPct: 0,
+        cashRealChangePct: 0,
+        cashRealValue: safeAmount,
+        cashEatenAmount: 0,
+        neededEquivalentAmount: safeAmount,
+        livretARealValue: safeAmount,
+        livretARealChangePct: 0,
+        goldRealValue: safeAmount,
+        goldRealChangePct: 0,
+      },
+      {
+        year: endYear,
+        label: 'Live',
+        cpi: endCpi,
+        yoyInflationPct: ytdRate,
+        cumulativeInflationPct: ytdRate,
+        cashRealChangePct,
+        cashRealValue,
+        cashEatenAmount,
+        neededEquivalentAmount,
+        livretARealValue,
+        livretARealChangePct,
+        goldRealValue,
+        goldRealChangePct,
+      },
+    ];
+
+    const prevBtc = getBtcPriceInCurrency(prevYr, record, btc, fxByCountry);
+    const curBtc = getBtcPriceInCurrency(endYear, record, btc, fxByCountry);
+    const startBtc = (prevBtc + curBtc) / 2;
+    const btcNominalMultiple = startBtc > 0 ? curBtc / startBtc : 1;
+    const btcRealValue = round2((safeAmount * btcNominalMultiple) / Math.max(priceFactor, 0.01));
+    const btcRealChangePct = round1((btcRealValue / safeAmount - 1) * 100);
+
+    return {
+      countryCode: record.countryCode,
+      startYear: endYear,
+      endYear,
+      activeYear: endYear,
+      points,
+      activePoint: points[1],
+      btcStartYear: endYear,
+      btcRealValue,
+      btcRealChangePct,
+      btcNominalMultiple,
+      hasLiveSeries: true,
+    };
+  }
+
   const years = availableYears.filter((y) => y >= effectiveStart);
   if (years.length < 2) return null;
 
-  const startCpi = rawSeries[effectiveStart];
+  const startCpi = series[effectiveStart];
   const startGold = getGoldPriceInCurrency(
     effectiveStart,
     record,
@@ -422,22 +547,21 @@ export function computeInflationErosion(params: {
     fxByCountry,
     liveGoldSpotUsd,
   );
-  const safeAmount = Math.max(1, initialAmount);
 
   const points: InflationTimelinePoint[] = [];
   let livretANominal = safeAmount;
 
   for (let i = 0; i < years.length; i += 1) {
     const yr = years[i];
-    const cpi = rawSeries[yr];
-    const prevCpi = i > 0 ? rawSeries[years[i - 1]] : cpi;
+    const cpi = series[yr];
+    const prevCpi = i > 0 ? series[years[i - 1]] : cpi;
     const yoyInflationPct = i > 0 && prevCpi > 0 ? round1(((cpi / prevCpi) - 1) * 100) : 0;
 
     if (i > 0) {
       // Compound Livret A rate for each elapsed calendar year
       const prevYr = years[i - 1];
       for (let y = prevYr + 1; y <= yr; y += 1) {
-        const ratePct = LIVRET_A_RATES_PCT[y] ?? 2.16;
+        const ratePct = LIVRET_A_RATES_PCT[y] ?? 1.70;
         livretANominal *= 1 + ratePct / 100;
       }
     }
@@ -466,6 +590,7 @@ export function computeInflationErosion(params: {
 
     points.push({
       year: yr,
+      label: String(yr),
       cpi,
       yoyInflationPct,
       cumulativeInflationPct,
@@ -490,7 +615,7 @@ export function computeInflationErosion(params: {
 
   // Bitcoin comparison (valid from 2013 onward)
   const btcStartYear = Math.max(effectiveStart, 2013);
-  const btcStartCpi = rawSeries[btcStartYear] ?? startCpi;
+  const btcStartCpi = series[btcStartYear] ?? startCpi;
   const btcEndCpi = activePoint.cpi;
   const btcPriceFactor = btcEndCpi / Math.max(btcStartCpi, 0.0001);
   const btcStartPrice = getBtcPriceInCurrency(
@@ -530,26 +655,37 @@ export function computeGlobalInflationRanking(
   cpiByCountry: CpiDatasetByCountry,
   startYear: number,
   refAmount: number,
+  macroByCountry?: Record<string, CountryMacroData>,
 ): CountryInflationSummary[] {
   const results: CountryInflationSummary[] = [];
 
   for (const record of records) {
-    const series = cpiByCountry[record.countryCode];
-    if (!series) continue;
+    const rawSeries = cpiByCountry[record.countryCode];
+    if (!rawSeries) continue;
+    const series = buildExtendedCpiSeries(
+      rawSeries,
+      macroByCountry?.[record.countryCode]?.inflationYoYPct ?? null,
+    );
     const yrs = Object.keys(series)
       .map(Number)
       .filter((y) => Number.isFinite(y) && series[y] > 0)
       .sort((a, b) => a - b);
     if (yrs.length < 2) continue;
 
-    // Require series to start near requested startYear (within 3 years) so rankings are fair
-    const sYr = yrs.find((y) => y >= startYear);
-    if (sYr === undefined || sYr > startYear + 3) continue;
     const eYr = yrs[yrs.length - 1];
-    if (eYr <= sYr) continue;
+    let sYr = yrs.find((y) => y >= startYear);
+    if (sYr === undefined || sYr > startYear + 3) continue;
 
-    const c0 = series[sYr];
+    let c0 = series[sYr];
     const c1 = series[eYr];
+    if (eYr <= sYr) {
+      // YTD window for current year (e.g. 2026 -> Live)
+      const prevYr = yrs[yrs.length - 2];
+      const prevCpi = series[prevYr];
+      if (!prevCpi || prevCpi <= 0 || !c1 || c1 <= 0) continue;
+      c0 = Math.sqrt(prevCpi * c1);
+      sYr = eYr;
+    }
     if (!c0 || !c1 || c0 <= 0 || c1 <= 0) continue;
 
     const cumulativeInflationPct = round1(((c1 / c0) - 1) * 100);

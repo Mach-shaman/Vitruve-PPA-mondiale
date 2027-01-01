@@ -605,6 +605,7 @@ export default function App() {
         record: inflationRecord,
         cpiByCountry: cpiDataset.byCountry,
         fxByCountry: cpiDataset.fxByCountry,
+        macroByCountry: macroDataset.byCountry,
         initialAmount: refAmount,
         startYear: inflationStartYear,
         playbackYear: inflationPlaybackYear,
@@ -615,6 +616,7 @@ export default function App() {
       inflationRecord,
       cpiDataset.byCountry,
       cpiDataset.fxByCountry,
+      macroDataset.byCountry,
       refAmount,
       inflationStartYear,
       inflationPlaybackYear,
@@ -637,13 +639,14 @@ export default function App() {
       record: refRecord,
       cpiByCountry: cpiDataset.byCountry,
       fxByCountry: cpiDataset.fxByCountry,
+      macroByCountry: macroDataset.byCountry,
       initialAmount: 1000,
       startYear: commodityPeriod,
       playbackYear: null,
       btc: dataset.btc,
     });
     return analysisForRef ? analysisForRef.activePoint.cumulativeInflationPct : null;
-  }, [commodityPeriod, refRecord, cpiDataset.byCountry, cpiDataset.fxByCountry, dataset.btc]);
+  }, [commodityPeriod, refRecord, cpiDataset.byCountry, cpiDataset.fxByCountry, macroDataset.byCountry, dataset.btc]);
 
   const realityPairRecord = useMemo(() => {
     const direct = dataset.records.find(
@@ -667,6 +670,7 @@ export default function App() {
         pairRecord: realityPairRecord,
         cpiByCountry: cpiDataset.byCountry,
         fxByCountry: cpiDataset.fxByCountry,
+        macroByCountry: macroDataset.byCountry,
         commodities: commoditiesDataset,
         refAmount,
         period: realityPeriod,
@@ -677,6 +681,7 @@ export default function App() {
       realityPairRecord,
       cpiDataset.byCountry,
       cpiDataset.fxByCountry,
+      macroDataset.byCountry,
       commoditiesDataset,
       refAmount,
       realityPeriod,
@@ -1087,16 +1092,25 @@ export default function App() {
       return 'Simulation choc pouvoir d’achat';
     }
     if (panelView === 'reality') {
+      const rangeTxt =
+        realityPeriod >= realitySnapshot.latestYear
+          ? `${realityPeriod}→Live`
+          : `${realityPeriod}→${realitySnapshot.latestYear}`;
       if (realityHolding === 'gold') {
-        return `Réalité en Or (XAU) · Inflation générale (${realityPeriod}→${realitySnapshot.latestYear})`;
+        return `Réalité en Or (XAU) · Inflation générale (${rangeTxt})`;
       }
       if (realityHolding === 'pair' && realityPairRecord) {
-        return `Réalité ${refRecord.currencyCode}→${realityPairRecord.currencyCode} (${realityPairRecord.countryNameFr}) · ${realityPeriod}→${realitySnapshot.latestYear}`;
+        return `Réalité ${refRecord.currencyCode}→${realityPairRecord.currencyCode} (${realityPairRecord.countryNameFr}) · ${rangeTxt}`;
       }
-      return `Réalité en ${refRecord.currencyCode} · Inflation générale (${realityPeriod}→${realitySnapshot.latestYear})`;
+      return `Réalité en ${refRecord.currencyCode} · Inflation générale (${rangeTxt})`;
     }
     if (panelView === 'commodities' && selectedCommodity) {
-      const pTxt = commodityPeriod === '1y' ? 'sur 1 an' : `depuis ${commodityPeriod}`;
+      const pTxt =
+        commodityPeriod === '1y'
+          ? 'sur 1 an'
+          : commodityPeriod >= 2026
+            ? 'en 2026 (YTD)'
+            : `depuis ${commodityPeriod}`;
       return `Pouvoir d'achat face à : ${selectedCommodity.nameFr} (${pTxt})`;
     }
     if (panelView === 'inflation' && inflationAnalysis) {
@@ -2101,6 +2115,7 @@ export default function App() {
               catalogScope={catalogScope}
               cpiByCountry={cpiDataset.byCountry}
               cpiIsLive={cpiDataset.isLive}
+              macroByCountry={macroDataset.byCountry}
               commodities={commoditiesDataset}
               btc={dataset.btc}
               amount={refAmount}

@@ -17,6 +17,7 @@ import type {
   BtcMarketData,
   CatalogScope,
   CommoditiesDataset,
+  CountryMacroData,
   CurrencyPpaRecord,
   InflationStrategy,
 } from '../types/ppa';
@@ -39,6 +40,7 @@ interface InflationErosionPanelProps {
   catalogScope: CatalogScope;
   cpiByCountry: CpiDatasetByCountry;
   cpiIsLive: boolean;
+  macroByCountry?: Record<string, CountryMacroData>;
   commodities: CommoditiesDataset;
   btc: BtcMarketData;
   amount: number;
@@ -59,10 +61,14 @@ interface InflationErosionPanelProps {
 const START_YEAR_PRESETS = [
   { year: 1999, label: '1999', sub: 'Taux fixe F/€' },
   { year: 2002, label: '2002', sub: 'Billets €' },
-  { year: 2010, label: '2010', sub: '' },
-  { year: 2015, label: '2015', sub: '' },
+  { year: 2010, label: '2010', sub: 'Post-crise financière' },
   { year: 2020, label: '2020', sub: 'Pré-COVID' },
+  { year: 2025, label: '2025', sub: '2025 → 2026 (sur 1 an)' },
+  { year: 2026, label: '2026', sub: '2026 (YTD → Live)' },
 ];
+
+const START_YEAR_PRESET_SET = new Set(START_YEAR_PRESETS.map((p) => p.year));
+const ALL_EROSION_START_YEARS = Array.from({ length: 2026 - 1999 + 1 }, (_, i) => 1999 + i);
 
 const EUR_AMOUNT_PRESETS = [1000, 10_000, 50_000];
 const FRF_AMOUNT_PRESETS = [10_000, 65_596, 100_000];
@@ -81,6 +87,7 @@ export function InflationErosionPanel({
   catalogScope,
   cpiByCountry,
   cpiIsLive,
+  macroByCountry,
   commodities,
   amount,
   onChangeAmount,
@@ -138,8 +145,8 @@ export function InflationErosionPanel({
   };
 
   const globalRanking = useMemo(
-    () => computeGlobalInflationRanking(records, cpiByCountry, startYear, amount),
-    [records, cpiByCountry, startYear, amount],
+    () => computeGlobalInflationRanking(records, cpiByCountry, startYear, amount, macroByCountry),
+    [records, cpiByCountry, startYear, amount, macroByCountry],
   );
 
   const filteredRanking = useMemo(() => {
@@ -173,7 +180,9 @@ export function InflationErosionPanel({
 
     const activeIdx = Math.max(
       0,
-      pts.findIndex((p) => p.year === analysis.activeYear),
+      analysis.startYear >= analysis.endYear
+        ? pts.length - 1
+        : pts.findIndex((p) => p.year === analysis.activeYear),
     );
 
     const visiblePts = pts.slice(0, activeIdx + 1);
@@ -208,13 +217,20 @@ export function InflationErosionPanel({
     const activeX = xOf(activeIdx);
     const activeCashY = yOf(100 + pts[activeIdx].cashRealChangePct);
 
-    // Axis labels: start, middle, end
+    // Axis labels: start, middle, end (2 ticks cleanly when only 2 points)
     const midIdx = Math.floor((pts.length - 1) / 2);
-    const xTicks = [
-      { x: xOf(0), label: String(pts[0].year) },
-      { x: xOf(midIdx), label: String(pts[midIdx].year) },
-      { x: xOf(pts.length - 1), label: String(pts[pts.length - 1].year) },
-    ];
+    const labelOf = (pt: (typeof pts)[number]) => pt.label ?? String(pt.year);
+    const xTicks =
+      pts.length <= 2
+        ? [
+            { x: xOf(0), label: labelOf(pts[0]) },
+            { x: xOf(pts.length - 1), label: labelOf(pts[pts.length - 1]) },
+          ]
+        : [
+            { x: xOf(0), label: labelOf(pts[0]) },
+            { x: xOf(midIdx), label: labelOf(pts[midIdx]) },
+            { x: xOf(pts.length - 1), label: labelOf(pts[pts.length - 1]) },
+          ];
 
     return {
       width,
@@ -272,7 +288,11 @@ export function InflationErosionPanel({
             </p>
           </div>
           <span className="rounded-md border border-[#E5534B]/35 bg-[#E5534B]/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#F27972]">
-            {analysis ? `${analysis.startYear} → ${analysis.activeYear}` : `${startYear} → 2025`}
+            {analysis
+              ? analysis.startYear >= analysis.endYear
+                ? `${analysis.startYear} → Live`
+                : `${analysis.startYear} → ${analysis.activeYear}`
+              : `${startYear} → 2026`}
           </span>
         </div>
 
@@ -400,64 +420,91 @@ export function InflationErosionPanel({
           </div>
         )}
 
-        {/* Start Year Presets + Temporal Motion Playback */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1">
-            {START_YEAR_PRESETS.map((preset) => {
-              const active = startYear === preset.year;
-              return (
-                <button
-                  key={preset.year}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    onChangeStartYear(preset.year);
-                    onChangePlaybackYear(null);
-                  }}
-                  className={`pressable cursor-pointer rounded-lg px-2 py-1 font-mono text-[11px] font-medium transition-colors ${
-                    active
-                      ? 'bg-[#E5534B] text-white shadow-sm'
-                      : 'border border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#E5534B]/45 hover:text-[#F3EFE6]'
-                  }`}
-                  data-tooltip={preset.sub || `Année ${preset.year}`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              disabled={!analysis}
-              className={`pressable flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                isPlaying
-                  ? 'bg-[#D4AF5F] text-[#0A0D12]'
-                  : 'border border-[#D4AF5F]/45 bg-[#D4AF5F]/14 text-[#D4AF5F] hover:bg-[#D4AF5F]/24'
-              }`}
-              data-tooltip="Animer l'érosion année par année sur Vitruve 3D"
-            >
-              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              <span>{isPlaying ? 'Pause' : `Animer ${startYear}→25`}</span>
-            </button>
-            {playbackYear !== null && !isPlaying && (
+        {/* Start Year Presets (1999 -> 2026) + Exact Year Picker */}
+        <div
+          className="mt-2.5 flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Année de départ"
+        >
+          {START_YEAR_PRESETS.map((preset) => {
+            const active = startYear === preset.year;
+            return (
               <button
+                key={preset.year}
                 type="button"
-                onClick={() => onChangePlaybackYear(null)}
-                aria-label="Revenir à la dernière année"
-                className="pressable flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-[#9AA5B4] hover:text-[#F3EFE6]"
+                aria-pressed={active}
+                onClick={() => {
+                  onChangeStartYear(preset.year);
+                  onChangePlaybackYear(null);
+                }}
+                className={`pressable flex-1 min-w-[44px] cursor-pointer rounded-lg px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                  active
+                    ? 'bg-[#E5534B] text-white shadow-sm'
+                    : 'border border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#E5534B]/45 hover:text-[#F3EFE6]'
+                }`}
+                data-tooltip={preset.sub || `Année ${preset.year}`}
               >
-                <RotateCcw className="h-3 w-3" />
+                {preset.label}
               </button>
-            )}
-          </div>
+            );
+          })}
+          <select
+            aria-label="Choisir une année de départ de 1999 à 2026"
+            value={startYear}
+            onChange={(e) => {
+              onChangeStartYear(Number(e.target.value));
+              onChangePlaybackYear(null);
+            }}
+            data-tooltip="Toutes les années disponibles (1999 → 2026)"
+            className={`w-[70px] shrink-0 cursor-pointer rounded-lg border px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors focus:outline-none ${
+              !START_YEAR_PRESET_SET.has(startYear)
+                ? 'border-[#E5534B] bg-[#E5534B] text-white shadow-sm'
+                : 'border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#E5534B]/45 hover:text-[#F3EFE6]'
+            }`}
+          >
+            {ALL_EROSION_START_YEARS.map((yr) => (
+              <option key={yr} value={yr} className="bg-[#11161F] text-[#F3EFE6]">
+                {yr}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Scrubber Slider for Start Year or Animated Timeline */}
+        {/* Temporal Motion Playback + Scrubber Slider */}
         {analysis && (
-          <div className="mt-2 flex items-center gap-2.5">
+          <div className="mt-2 flex items-center gap-2">
+            {analysis.startYear < analysis.endYear && (
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={onTogglePlay}
+                  disabled={!analysis}
+                  className={`pressable flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                    isPlaying
+                      ? 'bg-[#D4AF5F] text-[#0A0D12]'
+                      : 'border border-[#D4AF5F]/45 bg-[#D4AF5F]/14 text-[#D4AF5F] hover:bg-[#D4AF5F]/24'
+                  }`}
+                  data-tooltip="Animer l'érosion année par année sur Vitruve 3D"
+                >
+                  {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                  <span>
+                    {isPlaying
+                      ? 'Pause'
+                      : `Animer ${analysis.startYear}→${String(analysis.endYear).slice(-2)}`}
+                  </span>
+                </button>
+                {playbackYear !== null && !isPlaying && (
+                  <button
+                    type="button"
+                    onClick={() => onChangePlaybackYear(null)}
+                    aria-label="Revenir à la dernière année"
+                    className="pressable flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-[#9AA5B4] hover:text-[#F3EFE6]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
             <span className="font-mono text-[10px] tabular-nums text-[#9AA5B4]">
               {analysis.startYear}
             </span>
@@ -466,13 +513,14 @@ export function InflationErosionPanel({
               min={analysis.startYear}
               max={analysis.endYear}
               step={1}
+              disabled={analysis.startYear >= analysis.endYear}
               value={analysis.activeYear}
               onChange={(e) => onChangePlaybackYear(Number(e.target.value))}
               aria-label="Parcourir l'érosion année par année"
-              className="vitruve-slider flex-1"
+              className="vitruve-slider flex-1 disabled:opacity-45"
             />
             <span className="font-mono text-[11px] font-semibold tabular-nums text-[#F3EFE6]">
-              {analysis.activeYear}
+              {analysis.startYear >= analysis.endYear ? 'Live' : analysis.activeYear}
             </span>
           </div>
         )}
@@ -837,13 +885,7 @@ export function InflationErosionPanel({
               {(['PNRG', 'PFOOD', 'PMETA'] as const).map((id) => {
                 const rec = commodities.records.find((r) => r.id === id);
                 if (!rec) return null;
-                const periodKey =
-                  analysis.startYear <= 2000
-                    ? 1999
-                    : analysis.startYear <= 2005
-                      ? 2002
-                      : 2020;
-                const { priceChangePct } = computeCommodityChange(rec, periodKey);
+                const { priceChangePct } = computeCommodityChange(rec, analysis.startYear);
                 const color =
                   id === 'PNRG' ? '#F59E0B' : id === 'PFOOD' ? '#2EC486' : '#D4AF5F';
                 return (

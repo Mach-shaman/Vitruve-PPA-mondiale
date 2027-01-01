@@ -1,5 +1,6 @@
 import type {
   CommoditiesDataset,
+  CountryMacroData,
   CurrencyPpaRecord,
   RealityHolding,
   RealityPeriod,
@@ -26,6 +27,7 @@ export interface RealityBasketBreakdown {
 
 export interface RealityCurvePoint {
   year: number;
+  label?: string;
   /** Base 100 = initial real purchasing power against General Inflation */
   fiatRealIndex: number;
   goldRealIndex: number;
@@ -100,15 +102,27 @@ function round2(v: number): number {
 function getGoldPriceLocal(
   year: number,
   record: CurrencyPpaRecord,
-  liveGoldUsd: number,
+  commodities: CommoditiesDataset,
   latestYear: number,
   fxByCountry?: FxHistoryByCountry,
+  useLatestSpot = false,
 ): number {
-  const usdPrice =
-    year >= latestYear
-      ? liveGoldUsd
-      : (GOLD_USD_PER_OZ[Math.min(2025, Math.max(1999, year))] ?? liveGoldUsd);
-  return usdPrice * getHistoricalFxPerUsd(year, record, fxByCountry, latestYear);
+  const liveGoldUsd = commodities.goldSpotUsd;
+  const pgoldRec = commodities.records.find((r) => r.id === 'PGOLD');
+  let usdPrice: number;
+  if (useLatestSpot || year > latestYear) {
+    usdPrice = liveGoldUsd;
+  } else if (year >= latestYear) {
+    usdPrice = pgoldRec?.yearlyUsd[latestYear] ?? GOLD_USD_PER_OZ[2025] ?? liveGoldUsd;
+  } else {
+    usdPrice = GOLD_USD_PER_OZ[Math.min(2025, Math.max(1999, year))] ?? pgoldRec?.yearlyUsd[year] ?? liveGoldUsd;
+  }
+  const fx = useLatestSpot
+    ? record.liveFxPerUsd
+    : year >= latestYear
+      ? (getHistoricalFxPerUsd(latestYear - 1, record, fxByCountry, latestYear) + record.liveFxPerUsd) / 2
+      : getHistoricalFxPerUsd(year, record, fxByCountry, latestYear);
+  return usdPrice * fx;
 }
 
 function getCommodityIndexAtYear(
@@ -116,11 +130,13 @@ function getCommodityIndexAtYear(
   id: 'PFOOD' | 'PNRG' | 'PMETA',
   year: number,
   latestYear: number,
+  useLatestLive = false,
 ): number {
   const rec = commodities.records.find((r) => r.id === id);
   if (!rec) return 100;
-  if (year >= latestYear) return rec.latestValueUsd;
+  if (useLatestLive || year > latestYear) return rec.latestValueUsd;
   if (rec.yearlyUsd[year]) return rec.yearlyUsd[year];
+  if (year >= latestYear) return rec.latestValueUsd;
   const yrs = Object.keys(rec.yearlyUsd)
     .map(Number)
     .sort((a, b) => a - b);
@@ -135,15 +151,30 @@ function getCommodityIndexAtYear(
 function getCpiAtYear(
   series: Record<number, number> | undefined,
   year: number,
+  latestYear: number,
+  cpiYoyPct?: number | null,
+  useLatestLive = false,
 ): number | null {
   if (!series) return null;
-  if (series[year]) return series[year];
   const yrs = Object.keys(series)
     .map(Number)
     .filter((y) => Number.isFinite(y) && series[y] > 0)
     .sort((a, b) => a - b);
   if (yrs.length === 0) return null;
-  if (year >= yrs[yrs.length - 1]) return series[yrs[yrs.length - 1]];
+  const lastStoredYear = yrs[yrs.length - 1];
+  const lastStoredVal = series[lastStoredYear];
+
+  if (year >= latestYear && lastStoredYear < latestYear) {
+    const annualRate = typeof cpiYoyPct === 'number' && Number.isFinite(cpiYoyPct)
+      ? Math.max(-20, Math.min(200, cpiYoyPct)) / 100
+      : 0;
+    const yearsGap = latestYear - lastStoredYear;
+    const factor = useLatestLive ? Math.pow(1 + annualRate, yearsGap) : Math.pow(1 + annualRate, Math.max(0, yearsGap - 0.5));
+    return lastStoredVal * factor;
+  }
+
+  if (series[year]) return series[year];
+  if (year >= lastStoredYear) return lastStoredVal;
   if (year <= yrs[0]) return series[yrs[0]];
   const nearest = yrs.reduce(
     (best, y) => (Math.abs(y - year) < Math.abs(best - year) ? y : best),
@@ -157,6 +188,7 @@ export function computeRealitySnapshot(params: {
   pairRecord?: CurrencyPpaRecord | null;
   cpiByCountry: CpiDatasetByCountry;
   fxByCountry?: FxHistoryByCountry;
+  macroByCountry?: Record<string, CountryMacroData>;
   commodities: CommoditiesDataset;
   refAmount: number;
   period: RealityPeriod;
@@ -167,6 +199,7 @@ export function computeRealitySnapshot(params: {
     pairRecord = null,
     cpiByCountry,
     fxByCountry,
+    macroByCountry,
     commodities,
     refAmount,
     period,
@@ -174,6 +207,8 @@ export function computeRealitySnapshot(params: {
   } = params;
   const safeAmount = Math.max(1, refAmount);
   const latestYear = Math.max(2026, Number(commodities.latestPeriod.slice(0, 4)) || 2026);
+  const safePeriod = Math.min(latestYear, Math.max(1999, Math.round(period)));
+  const isSameYearYtd = safePeriod >= latestYear;
   const effectivePair =
     pairRecord && pairRecord.countryCode !== record.countryCode ? pairRecord : null;
 
@@ -187,28 +222,31 @@ export function computeRealitySnapshot(params: {
     cpiByCountry[record.countryCode] ??
     cpiByCountry['FRA'] ??
     cpiByCountry['USA'];
+  const refCpiYoy = macroByCountry?.[record.countryCode]?.inflationYoYPct ?? null;
 
-  const cpiStart = getCpiAtYear(cpiSeries, period) ?? 100;
-  const cpiNow = getCpiAtYear(cpiSeries, latestYear) ?? cpiStart;
+  const cpiStart = getCpiAtYear(cpiSeries, safePeriod, latestYear, refCpiYoy, false) ?? 100;
+  const cpiNow = getCpiAtYear(cpiSeries, latestYear, latestYear, refCpiYoy, true) ?? cpiStart;
   const cpiFactor = cpiStart > 0 ? cpiNow / cpiStart : 1;
 
-  // Exact historical FX drift for reference currency vs USD (1999 -> 2026)
-  const fxStart = getHistoricalFxPerUsd(period, record, fxByCountry, latestYear);
-  const fxNow = getHistoricalFxPerUsd(latestYear, record, fxByCountry, latestYear);
+  // Exact historical FX drift for reference currency vs USD (1999 -> 2026 Live)
+  const fxStart = isSameYearYtd
+    ? (getHistoricalFxPerUsd(latestYear - 1, record, fxByCountry, latestYear) + record.liveFxPerUsd) / 2
+    : getHistoricalFxPerUsd(safePeriod, record, fxByCountry, latestYear);
+  const fxNow = record.liveFxPerUsd;
   const fxDrift = fxStart > 0 ? fxNow / fxStart : 1;
 
-  const foodStart = getCommodityIndexAtYear(commodities, 'PFOOD', period, latestYear);
-  const foodNow = getCommodityIndexAtYear(commodities, 'PFOOD', latestYear, latestYear);
+  const foodStart = getCommodityIndexAtYear(commodities, 'PFOOD', safePeriod, latestYear, false);
+  const foodNow = getCommodityIndexAtYear(commodities, 'PFOOD', latestYear, latestYear, true);
   const foodUsdRatio = foodStart > 0 ? foodNow / foodStart : 1;
   const foodFactor = foodUsdRatio * fxDrift;
 
-  const energyStart = getCommodityIndexAtYear(commodities, 'PNRG', period, latestYear);
-  const energyNow = getCommodityIndexAtYear(commodities, 'PNRG', latestYear, latestYear);
+  const energyStart = getCommodityIndexAtYear(commodities, 'PNRG', safePeriod, latestYear, false);
+  const energyNow = getCommodityIndexAtYear(commodities, 'PNRG', latestYear, latestYear, true);
   const energyUsdRatio = energyStart > 0 ? energyNow / energyStart : 1;
   const energyFactor = energyUsdRatio * fxDrift;
 
-  const metalsStart = getCommodityIndexAtYear(commodities, 'PMETA', period, latestYear);
-  const metalsNow = getCommodityIndexAtYear(commodities, 'PMETA', latestYear, latestYear);
+  const metalsStart = getCommodityIndexAtYear(commodities, 'PMETA', safePeriod, latestYear, false);
+  const metalsNow = getCommodityIndexAtYear(commodities, 'PMETA', latestYear, latestYear, true);
   const metalsUsdRatio = metalsStart > 0 ? metalsNow / metalsStart : 1;
   const metalsFactor = metalsUsdRatio * fxDrift;
 
@@ -230,18 +268,20 @@ export function computeRealitySnapshot(params: {
 
   // Gold purchasing power (using exact historical FX for this currency!)
   const goldStartLocal = getGoldPriceLocal(
-    period,
+    safePeriod,
     record,
-    commodities.goldSpotUsd,
+    commodities,
     latestYear,
     fxByCountry,
+    false,
   );
   const goldNowLocal = getGoldPriceLocal(
     latestYear,
     record,
-    commodities.goldSpotUsd,
+    commodities,
     latestYear,
     fxByCountry,
+    true,
   );
   const goldFactor = goldStartLocal > 0 ? goldNowLocal / goldStartLocal : 1;
 
@@ -272,8 +312,10 @@ export function computeRealitySnapshot(params: {
 
   let pairFxStart = 1;
   if (effectivePair) {
-    pairFxStart = getHistoricalFxPerUsd(period, effectivePair, fxByCountry, latestYear);
-    const pairFxNow = getHistoricalFxPerUsd(latestYear, effectivePair, fxByCountry, latestYear);
+    pairFxStart = isSameYearYtd
+      ? (getHistoricalFxPerUsd(latestYear - 1, effectivePair, fxByCountry, latestYear) + effectivePair.liveFxPerUsd) / 2
+      : getHistoricalFxPerUsd(safePeriod, effectivePair, fxByCountry, latestYear);
+    const pairFxNow = effectivePair.liveFxPerUsd;
 
     // Cross rate = pair currency units per 1 unit of reference currency
     pairCrossRateStart = fxStart > 0 ? pairFxStart / fxStart : 1;
@@ -291,8 +333,9 @@ export function computeRealitySnapshot(params: {
 
     // Also compute local inflation inside the target pair's own country
     const pairCpiSeries = cpiByCountry[effectivePair.countryCode];
-    const pCpiStart = getCpiAtYear(pairCpiSeries, period);
-    const pCpiNow = getCpiAtYear(pairCpiSeries, latestYear);
+    const pairCpiYoy = macroByCountry?.[effectivePair.countryCode]?.inflationYoYPct ?? null;
+    const pCpiStart = getCpiAtYear(pairCpiSeries, safePeriod, latestYear, pairCpiYoy, false);
+    const pCpiNow = getCpiAtYear(pairCpiSeries, latestYear, latestYear, pairCpiYoy, true);
     const pairFxDrift = pairFxStart > 0 ? pairFxNow / pairFxStart : 1;
     if (pCpiStart && pCpiNow && pCpiStart > 0) {
       const pCpiFactor = pCpiNow / pCpiStart;
@@ -370,50 +413,77 @@ export function computeRealitySnapshot(params: {
 
   // Year-by-year curve (base 100 = initial real purchasing power against General Inflation)
   const curve: RealityCurvePoint[] = [];
-  for (let yr = period; yr <= latestYear; yr += 1) {
-    const cY = getCpiAtYear(cpiSeries, yr) ?? cpiStart;
-    const fxY = getHistoricalFxPerUsd(yr, record, fxByCountry, latestYear);
-    const fxD = fxStart > 0 ? fxY / fxStart : 1;
+  if (isSameYearYtd) {
+    curve.push(
+      {
+        year: latestYear,
+        label: String(latestYear),
+        fiatRealIndex: 100,
+        goldRealIndex: 100,
+        pairRealIndex: effectivePair ? 100 : null,
+      },
+      {
+        year: latestYear,
+        label: 'Live',
+        fiatRealIndex: round1(100 / Math.max(generalFactor, 0.01)),
+        goldRealIndex: round1((100 * goldFactor) / Math.max(generalFactor, 0.01)),
+        pairRealIndex: effectivePair
+          ? round1((100 * pairNominalFactor) / Math.max(generalFactor, 0.01))
+          : null,
+      },
+    );
+  } else {
+    for (let yr = safePeriod; yr <= latestYear; yr += 1) {
+      const isLivePoint = yr >= latestYear;
+      const cY = getCpiAtYear(cpiSeries, yr, latestYear, refCpiYoy, isLivePoint) ?? cpiStart;
+      const fxY = isLivePoint
+        ? record.liveFxPerUsd
+        : getHistoricalFxPerUsd(yr, record, fxByCountry, latestYear);
+      const fxD = fxStart > 0 ? fxY / fxStart : 1;
 
-    const fY =
-      (getCommodityIndexAtYear(commodities, 'PFOOD', yr, latestYear) / Math.max(foodStart, 0.01)) *
-      fxD;
-    const eY =
-      (getCommodityIndexAtYear(commodities, 'PNRG', yr, latestYear) / Math.max(energyStart, 0.01)) *
-      fxD;
-    const mY =
-      (getCommodityIndexAtYear(commodities, 'PMETA', yr, latestYear) / Math.max(metalsStart, 0.01)) *
-      fxD;
-    const cF = cY / Math.max(cpiStart, 0.01);
+      const fY =
+        (getCommodityIndexAtYear(commodities, 'PFOOD', yr, latestYear, isLivePoint) / Math.max(foodStart, 0.01)) *
+        fxD;
+      const eY =
+        (getCommodityIndexAtYear(commodities, 'PNRG', yr, latestYear, isLivePoint) / Math.max(energyStart, 0.01)) *
+        fxD;
+      const mY =
+        (getCommodityIndexAtYear(commodities, 'PMETA', yr, latestYear, isLivePoint) / Math.max(metalsStart, 0.01)) *
+        fxD;
+      const cF = cY / Math.max(cpiStart, 0.01);
 
-    const genY =
-      GENERAL_INFLATION_WEIGHTS.cpi * cF +
-      GENERAL_INFLATION_WEIGHTS.food * fY +
-      GENERAL_INFLATION_WEIGHTS.energy * eY +
-      GENERAL_INFLATION_WEIGHTS.metals * mY;
+      const genY =
+        GENERAL_INFLATION_WEIGHTS.cpi * cF +
+        GENERAL_INFLATION_WEIGHTS.food * fY +
+        GENERAL_INFLATION_WEIGHTS.energy * eY +
+        GENERAL_INFLATION_WEIGHTS.metals * mY;
 
-    const gY =
-      getGoldPriceLocal(yr, record, commodities.goldSpotUsd, latestYear, fxByCountry) /
-      Math.max(goldStartLocal, 0.01);
+      const gY =
+        getGoldPriceLocal(yr, record, commodities, latestYear, fxByCountry, isLivePoint) /
+        Math.max(goldStartLocal, 0.01);
 
-    let pairRealIndex: number | null = null;
-    if (effectivePair) {
-      const pFxY = getHistoricalFxPerUsd(yr, effectivePair, fxByCountry, latestYear);
-      const crossY = fxY > 0 ? pFxY / fxY : 1;
-      const pNomY = crossY > 0 ? pairCrossRateStart / crossY : 1;
-      pairRealIndex = round1((100 * pNomY) / Math.max(genY, 0.01));
+      let pairRealIndex: number | null = null;
+      if (effectivePair) {
+        const pFxY = isLivePoint
+          ? effectivePair.liveFxPerUsd
+          : getHistoricalFxPerUsd(yr, effectivePair, fxByCountry, latestYear);
+        const crossY = fxY > 0 ? pFxY / fxY : 1;
+        const pNomY = crossY > 0 ? pairCrossRateStart / crossY : 1;
+        pairRealIndex = round1((100 * pNomY) / Math.max(genY, 0.01));
+      }
+
+      curve.push({
+        year: yr,
+        label: String(yr),
+        fiatRealIndex: round1(100 / Math.max(genY, 0.01)),
+        goldRealIndex: round1((100 * gY) / Math.max(genY, 0.01)),
+        pairRealIndex,
+      });
     }
-
-    curve.push({
-      year: yr,
-      fiatRealIndex: round1(100 / Math.max(genY, 0.01)),
-      goldRealIndex: round1((100 * gY) / Math.max(genY, 0.01)),
-      pairRealIndex,
-    });
   }
 
   return {
-    period,
+    period: safePeriod,
     latestYear,
     hasExactFxHistory,
     hasExactPairFxHistory,

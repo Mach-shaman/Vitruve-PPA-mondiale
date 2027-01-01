@@ -1,14 +1,14 @@
 /** Official legal conversion rate fixed on 1 January 1999: 1 EUR = 6.55957 FRF */
 export const FRF_PER_EUR = 6.55957;
 
-/** Official Banque de France annual average Livret A interest rates (%) from 1999 to 2025 */
+/** Official Banque de France annual average Livret A interest rates (%) from 1999 to 2026 */
 export const LIVRET_A_RATES_PCT: Record<number, number> = {
   1999: 2.69, 2000: 2.63, 2001: 3.00, 2002: 3.00, 2003: 2.69,
   2004: 2.25, 2005: 2.15, 2006: 2.44, 2007: 2.85, 2008: 3.67,
   2009: 1.92, 2010: 1.46, 2011: 2.08, 2012: 2.25, 2013: 1.58,
   2014: 1.15, 2015: 0.90, 2016: 0.75, 2017: 0.75, 2018: 0.75,
   2019: 0.75, 2020: 0.52, 2021: 0.50, 2022: 1.38, 2023: 2.92,
-  2024: 3.00, 2025: 2.16,
+  2024: 3.00, 2025: 2.16, 2026: 1.70,
 };
 
 /** Annual average LBMA Gold price (USD per troy ounce, 1999-2025) */

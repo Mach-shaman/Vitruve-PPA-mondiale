@@ -65,11 +65,11 @@ for (const m of indexHtml.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
 }
 
 const workerJs = `const SECURITY_HEADERS = {
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 
 async function handleWorldBankProxy(request, url) {
@@ -97,6 +97,10 @@ async function handleWorldBankProxy(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.hostname === 'www.vitruveppa.app') {
+      url.hostname = 'vitruveppa.app';
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname.startsWith('/api/wb/')) {
       return handleWorldBankProxy(request, url);
     }
@@ -105,8 +109,12 @@ export default {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
       if (!headers.has(k)) headers.set(k, v);
     }
-    if (url.pathname === '/' || url.pathname === '/index.html') {
+    if (assetRes.status >= 400) {
+      headers.set('Cache-Control', 'no-store');
+    } else if (url.pathname === '/' || url.pathname === '/index.html') {
       headers.set('Cache-Control', 'no-cache, must-revalidate');
+    } else if (url.pathname.startsWith('/assets/')) {
+      headers.set('Cache-Control', 'public, max-age=86400');
     }
     return new Response(assetRes.body, {
       status: assetRes.status,
@@ -128,7 +136,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       name: WORKER_NAME,
-      compatibilityDate: '2026-12-28',
+      compatibilityDate: '2026-12-31',
       observability: {
         enabled: true,
         logs: { enabled: true },
@@ -141,6 +149,7 @@ fs.writeFileSync(
       env: {
         ASSETS: { type: 'assets' },
       },
+      domains: ['vitruveppa.app', 'www.vitruveppa.app'],
       manifest: {
         type: 'complete',
         mainModule: 'index.mjs',

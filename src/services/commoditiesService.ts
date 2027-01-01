@@ -1,4 +1,4 @@
-import type { CommoditiesDataset, CommodityRecord } from '../types/ppa';
+import type { CommoditiesDataset, CommodityPeriodPreset, CommodityRecord } from '../types/ppa';
 import {
   COMMODITY_CATALOG,
   SNAPSHOT_COMMODITIES,
@@ -244,12 +244,12 @@ export async function fetchCommoditiesDataset(forceRefresh = false): Promise<Com
 }
 
 /**
- * Computes percentage price change of a commodity over a period (1999, 2002, 2020, or 1y)
+ * Computes percentage price change of a commodity over any period (1999..2026 or '1y')
  * and the equivalent buyer purchasing power loss (%) for someone holding fiat.
  */
 export function computeCommodityChange(
   item: CommodityRecord,
-  period: 1999 | 2002 | 2020 | '1y',
+  period: CommodityPeriodPreset,
 ): {
   startValueUsd: number;
   effectiveStartYear: number | '1y';
@@ -267,8 +267,12 @@ export function computeCommodityChange(
       startValueUsd = item.yearlyUsd[period];
       effectiveStartYear = period;
     } else if (sortedYears.length > 0) {
-      effectiveStartYear = sortedYears[0];
-      startValueUsd = item.yearlyUsd[effectiveStartYear];
+      const clampedYr =
+        period < sortedYears[0]
+          ? sortedYears[0]
+          : sortedYears[sortedYears.length - 1];
+      effectiveStartYear = clampedYr;
+      startValueUsd = item.yearlyUsd[clampedYr];
     } else {
       effectiveStartYear = period;
       startValueUsd = item.latestValueUsd;

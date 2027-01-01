@@ -34,12 +34,17 @@ interface RealityPanelProps {
   fxHistoryLive: boolean;
 }
 
-const PERIOD_OPTIONS: Array<{ id: RealityPeriod; label: string }> = [
-  { id: 1999, label: '1999 (Euro)' },
-  { id: 2002, label: '2002' },
-  { id: 2010, label: '2010' },
-  { id: 2020, label: '2020' },
+const PERIOD_PRESETS: Array<{ id: number; label: string; tooltip?: string }> = [
+  { id: 1999, label: '1999', tooltip: '1999 · Lancement de l’Euro' },
+  { id: 2002, label: '2002', tooltip: '2002 · Billets & pièces Euro' },
+  { id: 2010, label: '2010', tooltip: '2010 · Post-crise financière' },
+  { id: 2020, label: '2020', tooltip: '2020 · Pré-choc COVID / inflation' },
+  { id: 2025, label: '2025', tooltip: '2025 → 2026 (sur 1 an)' },
+  { id: 2026, label: '2026', tooltip: '2026 (YTD → Live)' },
 ];
+
+const PRESET_YEAR_SET = new Set(PERIOD_PRESETS.map((p) => p.id));
+const ALL_START_YEARS = Array.from({ length: 2026 - 1999 + 1 }, (_, i) => 1999 + i);
 
 const QUICK_PAIR_COUNTRIES = ['CHE', 'USA', 'JPN', 'GBR', 'CAD', 'CHN', 'TRY'];
 
@@ -200,6 +205,18 @@ export function RealityPanel({
     const baselineY = yOf(100);
     const lastIdx = pts.length - 1;
     const midIdx = Math.floor(lastIdx / 2);
+    const labelOf = (pt: (typeof pts)[number]) => pt.label ?? String(pt.year);
+    const ticks =
+      pts.length <= 2
+        ? [
+            { x: xOf(0), label: labelOf(pts[0]) },
+            { x: xOf(lastIdx), label: labelOf(pts[lastIdx]) },
+          ]
+        : [
+            { x: xOf(0), label: labelOf(pts[0]) },
+            { x: xOf(midIdx), label: labelOf(pts[midIdx]) },
+            { x: xOf(lastIdx), label: labelOf(pts[lastIdx]) },
+          ];
 
     return {
       width,
@@ -214,11 +231,7 @@ export function RealityPanel({
       lastGoldY: yOf(pts[lastIdx].goldRealIndex),
       lastPairY:
         pts[lastIdx].pairRealIndex !== null ? yOf(pts[lastIdx].pairRealIndex!) : null,
-      ticks: [
-        { x: xOf(0), label: String(pts[0].year) },
-        { x: xOf(midIdx), label: String(pts[midIdx].year) },
-        { x: xOf(lastIdx), label: String(pts[lastIdx].year) },
-      ],
+      ticks,
     };
   }, [snapshot.curve]);
 
@@ -516,16 +529,21 @@ export function RealityPanel({
           </div>
         </div>
 
-        {/* Period Pills */}
-        <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Année de départ">
-          {PERIOD_OPTIONS.map((opt) => {
+        {/* Period Pills (1999 -> 2026) + Exact Year Picker */}
+        <div
+          className="mt-2 flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Année de départ"
+        >
+          {PERIOD_PRESETS.map((opt) => {
             const active = period === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => onChangePeriod(opt.id)}
-                className={`pressable flex-1 cursor-pointer rounded-lg px-2 py-1 font-mono text-[11px] font-medium transition-colors ${
+                data-tooltip={opt.tooltip}
+                className={`pressable flex-1 min-w-[44px] cursor-pointer rounded-lg px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                   active
                     ? 'bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
                     : 'border border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
@@ -535,6 +553,23 @@ export function RealityPanel({
               </button>
             );
           })}
+          <select
+            aria-label="Choisir une année de départ de 1999 à 2026"
+            value={period}
+            onChange={(e) => onChangePeriod(Number(e.target.value))}
+            data-tooltip="Toutes les années disponibles (1999 → 2026)"
+            className={`w-[70px] shrink-0 cursor-pointer rounded-lg border px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors focus:outline-none ${
+              !PRESET_YEAR_SET.has(period)
+                ? 'border-[#D4AF5F] bg-[#D4AF5F] text-[#0A0D12] shadow-sm'
+                : 'border-white/10 bg-[#0A0D12]/70 text-[#9AA5B4] hover:border-[#D4AF5F]/45 hover:text-[#F3EFE6]'
+            }`}
+          >
+            {ALL_START_YEARS.map((yr) => (
+              <option key={yr} value={yr} className="bg-[#11161F] text-[#F3EFE6]">
+                {yr}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -555,8 +590,8 @@ export function RealityPanel({
               {isGold
                 ? `Vraie valeur de votre Or (${snapshot.goldGramsBought >= 10 ? Math.round(snapshot.goldGramsBought).toLocaleString('fr-FR') : snapshot.goldGramsBought.toFixed(1).replace('.', ',')} g · ${snapshot.goldOuncesBought.toFixed(2).replace('.', ',')} oz)`
                 : isPair && effectivePair
-                  ? `Paire ${refRecord.currencyCode} → ${effectivePair.currencyCode} (${effectivePair.countryNameFr}) depuis ${snapshot.period}`
-                  : `Vraie valeur de ${formatMoney(refAmount, refRecord.symbol)} depuis ${snapshot.period}`}
+                  ? `Paire ${refRecord.currencyCode} → ${effectivePair.currencyCode} (${effectivePair.countryNameFr}) ${snapshot.period >= snapshot.latestYear ? `en ${snapshot.period} (YTD)` : `depuis ${snapshot.period}`}`
+                  : `Vraie valeur de ${formatMoney(refAmount, refRecord.symbol)} ${snapshot.period >= snapshot.latestYear ? `en ${snapshot.period} (YTD)` : `depuis ${snapshot.period}`}`}
             </span>
           </div>
 
@@ -728,7 +763,13 @@ export function RealityPanel({
         <div className="rounded-xl border border-white/10 bg-[#0A0D12]/65 p-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#F3EFE6]">
             <Scale className="h-3.5 w-3.5 text-[#D4AF5F]" />
-            <span>Duel direct en vraie valeur ({snapshot.period} → {snapshot.latestYear})</span>
+            <span>
+              Duel direct en vraie valeur (
+              {snapshot.period >= snapshot.latestYear
+                ? `${snapshot.period} → Live`
+                : `${snapshot.period} → ${snapshot.latestYear}`}
+              )
+            </span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-1.5">
             <button

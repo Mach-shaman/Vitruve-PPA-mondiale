@@ -177,13 +177,15 @@ export interface CountryCbdcInfo {
 
 export type RealityHolding = 'fiat' | 'gold' | 'pair';
 
-export type RealityPeriod = 1999 | 2002 | 2010 | 2020;
+/** Start year for the Reality tab (any year from 1999 up to current year 2026) */
+export type RealityPeriod = number;
 
 export type InflationStrategy = 'cash' | 'livretA' | 'gold' | 'btc';
 
 export type CommodityCategory = 'index' | 'energie' | 'alimentation' | 'metaux' | 'tech';
 
-export type CommodityPeriodPreset = 1999 | 2002 | 2020 | '1y';
+/** Start year (1999..2026) or trailing 1-year ('1y') window for Commodities & Hardware */
+export type CommodityPeriodPreset = number | '1y';
 
 export interface CommodityCatalogItem {
   id: string;
